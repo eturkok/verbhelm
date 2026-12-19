@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.verbhelm/
+.env
+.env.*
+.DS_Store
+build/
+dist/
+*.egg-info/
+*.sqlite*
+*.zip
+holdout*/
