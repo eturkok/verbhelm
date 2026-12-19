@@ -7,8 +7,9 @@ from pathlib import Path
 
 from . import __version__
 from .refund_checks import evaluate as refund_checks
+from .portable import contract
 from .registry import compile_verified
-from .request import APPROVED, RefundRequest, parse
+from .request import APPROVED, CATALOG, REFUND, RefundRequest, parse
 from .review import evidence
 from .tools import refunds
 from .tools.catalog import ObservedCatalog, execute
@@ -25,14 +26,14 @@ SCENARIOS = [
 
 
 def catalog_body(age, cap):
-    return {"goal": GOAL["en"], "constraints": {"read_only": True, "max_age_h": age, "max_items": cap}}
+    return {"intent": CATALOG, "constraints": {"read_only": True, "max_age_h": age, "max_items": cap}}
 
 
 def preview(req, data, catalog=None):
     if isinstance(req, RefundRequest):
         adapter = refunds.Procedures()
         output = refunds.execute(data, adapter, {refunds.READ})
-        return {"output": output, "calls": adapter.calls, "rows": [], "cases": refund_checks()}
+        return {"contract": contract(req), "output": output, "calls": adapter.calls, "rows": [], "cases": refund_checks()}
     if not isinstance(data, dict) or set(data) != {"kpi"} or not label(data["kpi"]):
         raise ValueError("INVALID_INPUT")
     catalog = catalog or ObservedCatalog.from_path()
@@ -43,7 +44,7 @@ def preview(req, data, catalog=None):
     for row, before, after in zip(catalog.records.get(data["kpi"].strip(), []), old, new):
         rows.append({"table": row["table"], "source": row["source_id"], "age": row["age_h"],
                      "before": before["excluded_by"], "after": after["excluded_by"]})
-    return {"rows": rows, "output": result, "calls": catalog.calls, "cases": evidence(req.policy)["cases"]}
+    return {"contract": contract(req), "rows": rows, "output": result, "calls": catalog.calls, "cases": evidence(req.policy)["cases"]}
 
 
 def packaged(req):
@@ -61,7 +62,7 @@ def offline():
             dataset["packages"][name] = packaged(req)
             dataset["catalog"][name] = [preview(req, {"kpi": kpi}) for kpi in
                                          ("sales by channel", "order count", "unknown metric")]
-    req = parse({"goal": refunds.GOALS["en"], "constraints": refunds.POLICY})
+    req = parse({"intent": REFUND, "constraints": refunds.POLICY})
     dataset["packages"]["refund"] = packaged(req)
     for lang in GOAL:
         dataset["refund"][lang] = [preview(req, dict(item, lang=lang)) for item in SCENARIOS]

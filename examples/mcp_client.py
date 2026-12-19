@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent
 
 
 def demo(process, lang="en"):
-    suffix = ".tr.json" if lang == "tr" else ".json"
+    suffix = ".tr.json" if lang.split("-")[0].lower() == "tr" else ".json"
 
     def send(method, params, number=None):
         request = {"jsonrpc": "2.0", "method": method, "params": params}
@@ -39,7 +39,8 @@ def demo(process, lang="en"):
     names = [t["name"] for t in send("tools/list", {}, 2)["tools"]]
     if not {"harness_resolve", "harness_run"}.issubset(names):
         raise RuntimeError("Missing catalog tools")
-    request = json.loads((HERE / ("resolve" + suffix)).read_text(encoding="utf-8"))
+    request = {"intent": "catalog.search", "lang": lang,
+               "constraints": {"max_age_h": 12, "max_items": 3, "read_only": True}}
     match = call("harness_resolve", request, 3)
     if match.get("next_action") != "harness_run":
         return match
@@ -51,7 +52,7 @@ def demo(process, lang="en"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=HERE.parent / ".verbhelm" / "jobs.sqlite")
-    parser.add_argument("--lang", choices=["en", "tr"], default="en")
+    parser.add_argument("--lang", metavar="TAG", default="en")
     args = parser.parse_args()
     with subprocess.Popen(
         [sys.executable, "-m", "verbhelm", "--demo", "--lang", args.lang, "--state", str(args.state.resolve()), "mcp"],

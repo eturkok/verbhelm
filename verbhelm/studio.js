@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const cfg = JSON.parse($("state").textContent), offline = cfg.offline;
 const ui = {lang: cfg.lang, section:"studio", tab:"compare", domain:"catalog", age:12, cap:3,
-            scenario:0, kpi:0, custom:"", selected:null, preview:null, pkg:null, session:null, records:[], events:[]};
+            note:"", scenario:0, kpi:0, custom:"", selected:null, preview:null, pkg:null, session:null, records:[], events:[]};
 let token="", serial=0, toastTimer;
 const t=(en,tr)=>ui.lang==="tr"?tr:en;
 const esc=v=>String(v).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
@@ -33,8 +33,8 @@ const scenarios=()=>[t("Standard request","Standart talep"),t("Conflicting proce
 const refund=()=>ui.domain==="refund";
 const key=()=>refund()?"refund":ui.age+"-"+ui.cap;
 const scope=k=>offline||ui.session?.scopes.includes(k);
-const request=()=>refund()?{goal:"Draft a sourced refund reply without sending it",constraints:{read_only:true,send:false},output:"refund-draft/v1"}:
- {goal:"Suggest sourced tables for a KPI",output:"tables/v1",constraints:{read_only:true,max_age_h:ui.age,max_items:ui.cap}};
+const request=()=>refund()?{intent:"refund.draft",constraints:{read_only:true,send:false},output:"refund-draft/v1"}:
+ {intent:"catalog.search",output:"tables/v1",constraints:{read_only:true,max_age_h:ui.age,max_items:ui.cap}};
 const input=()=>refund()?{...cfg.inputs[ui.scenario],lang:ui.lang}:
  {kpi:ui.custom||["sales by channel","order count","unknown metric"][ui.kpi]};
 function notify(msg){clearTimeout(toastTimer);$("toast").textContent=msg;$("toast").hidden=false;toastTimer=setTimeout(()=>$("toast").hidden=true,4200)}
@@ -45,7 +45,7 @@ function dialog(title,content){
 async function post(action,body={}){
   const res=await fetch("/api/v1/"+action,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(body),cache:"no-store",credentials:"omit"});
   const data=await res.json();
-  if(!res.ok){if(res.status===401){serial++;token="";ui.custom="";ui.proposal=null;ui.session=null;ui.preview=null;ui.pkg=null;ui.records=[];ui.events=[];$("modal").close();$("modal").replaceChildren();render()}
+  if(!res.ok){if(res.status===401){serial++;token="";ui.custom="";ui.note="";ui.proposal=null;ui.session=null;ui.preview=null;ui.pkg=null;ui.records=[];ui.events=[];$("modal").close();$("modal").replaceChildren();render()}
     throw Error(data.reason||"REQUEST_FAILED")}
   return data
 }
@@ -80,7 +80,7 @@ function editor(){
  '<input aria-label="'+t("Hours","Saat")+'" type="number" id="hours" value="'+ui.age+'" min="1" max="168">')+field(t("Table limit","Tablo sınırı"),choices("cap",[1,2,3],ui.cap))+'</div>';
  return '<aside class="panel"><div class="pad line"><div class="hrow"><h2>'+icon("sliders")+t("Task contract","İş tanımı")+'</h2>'+
  btn("reset",t("Reset","Sıfırla"),"link")+'</div>'+
- '<div class="ruletext">'+brief+'</div>'+btn("propose",t("Describe a task","İşi tarif et"),"link describe","edit")+sample+fields+'</div><div class="perms">'+
+ '<div class="ruletext">'+brief+'</div>'+(ui.note?'<p class="task-note" dir="auto">'+esc(ui.note)+'</p>':"")+btn("propose",t("Describe a task","İşi tarif et"),"link describe","edit")+sample+fields+'</div><div class="perms">'+
  '<div class="hrow"><span class="pair">'+icon("book")+'<code>'+(r?"procedure.search":"catalog.search")+'</code></span>'+pill(t("Read only","Salt okunur"),"good")+'</div>'+
  '<div class="hrow"><span class="pair">'+icon("lock")+(r?t("Send reply","Yanıt gönder"):t("SQL execution","SQL çalıştırma"))+'</span>'+pill(t("Blocked","Engelli"))+'</div></div></aside>'
 }
@@ -117,13 +117,19 @@ function tests(p){
   (m?'<div class="note">'+t("Deliberate failure detected by ","Kasıtlı hatayı yakalayan testler ")+esc(m.caught_by.join(", "))+'</div>':"")+'</details>'
  }).join("")+(!ui.pkg?'<div class="pad small">'+t("Export to run mutation tests on an isolated copy.","Kasıtlı hataları geçici kopyada sınamak için paketi dışa aktar.")+'</div>':"")
 }
+function contractView(p){
+ const data=ui.showContract?p.contract:{request:request(),input:input(),output:p.output,observed_calls:p.calls};
+ return '<div class="contract-actions">'+btn("view",ui.showContract?t("Show example","Örneği göster"):t("Show contract","Sözleşmeyi göster"),"link","code")+
+  btn("contract",t("Download contract","Sözleşmeyi indir"),"","download")+'</div>'+
+  '<pre dir="ltr">'+esc(JSON.stringify(data,null,2))+'</pre>'
+}
 function results(){
  const p=ui.preview;
  if(!p)return '<div class="panel pad" role="status">'+esc(ui.error||t("Checking rules…","Kurallar sınanıyor…"))+'</div>';
  const passed=p.cases.filter(c=>c.passed).length,mut=ui.pkg&&Object.keys(ui.pkg.mutations).length;
  return '<div class="stack"><section class="panel"><div class="tabs line">'+
  [["compare","compare",t("Preview","Önizleme")],["tests","test",t("Checks","Kontroller")+' <span class="badge">'+p.cases.length+'</span>'],["json","code","JSON"]].map(([id,i,label])=>btn("tab:"+id,label,ui.tab===id?"active":"",i)).join("")+'</div>'+
- (ui.tab==="compare"?comparison(p):ui.tab==="tests"?tests(p):'<pre>'+esc(JSON.stringify({request:request(),input:input(),output:p.output,observed_calls:p.calls},null,2))+'</pre>')+'</section>'+
+ (ui.tab==="compare"?comparison(p):ui.tab==="tests"?tests(p):contractView(p))+'</section>'+
  '<section class="panel score"><div class="pair"><span class="iconbox '+(passed===p.cases.length?"good":"warn")+'">'+icon("shield")+'</span><div><strong>'+passed+'/'+p.cases.length+t(" checks passed"," kontrol geçti")+'</strong><div class="small">'+
  (mut?mut+t(" deliberate faults detected"," kasıtlı hata yakalandı"):t("Acceptance suite","Kabul testleri"))+'</div></div></div>'+
  btn("tab:tests",t("Inspect tests","Testleri incele"),"link","arrow")+'</section></div>'
@@ -178,6 +184,13 @@ async function refresh(){
  }catch(e){if(job===serial)ui.error=e.message}
  render()
 }
+function downloadContract(){
+ const contract=ui.preview.contract;
+ const data=JSON.stringify(contract,null,2)+"\n";
+ const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));
+ const a=document.createElement("a");a.href=url;a.download=contract.intent+".contract.json";a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),30000);log("contract",contract.intent)
+}
 function download(pkg){
  const bytes=Uint8Array.from(atob(pkg.base64),s=>s.charCodeAt(0));
  const url=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));
@@ -201,10 +214,12 @@ async function action(command){
  if(a==="theme"){document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";render();return}
  if(a==="logout"){location.reload();return}
  if(a==="nav")return navigate(v);
- if(a==="switch"){ui.domain=refund()?"catalog":"refund";ui.tab="compare";return refresh()}
- if(a==="tab"){ui.tab=v;render();return}
+ if(a==="switch"){ui.note="";ui.domain=refund()?"catalog":"refund";ui.tab="compare";return refresh()}
+ if(a==="tab"){ui.tab=v;ui.showContract=false;render();return}
+ if(a==="view"){ui.showContract=!ui.showContract;render();return}
+ if(a==="contract"){downloadContract();return}
  if(a==="row"){ui.selected=+v;render();return}
- if(a==="reset"){Object.assign(ui,{age:12,cap:3,kpi:0,custom:"",scenario:0,tab:"compare"});return refresh()}
+ if(a==="reset"){Object.assign(ui,{age:12,cap:3,kpi:0,note:"",custom:"",scenario:0,tab:"compare"});return refresh()}
  if(a==="age"||a==="cap"){ui[a]=+v;return refresh()}
  if(a==="refresh"){ui.custom=$("custom")?.value.trim()||"";return refresh()}
  if(a==="get"){download(Object.values(offline.packages)[+v]);return}
@@ -213,7 +228,7 @@ async function action(command){
   if(current===serial){ui.pkg=result;download(result);render()}return
  }
  if(a==="save"){await post("save",request());return navigate("library")}
- if(a==="inspect")return openPolicy(ui.records[+v]);
+ if(a==="inspect"){ui.note="";return openPolicy(ui.records[+v])}
  if(a==="review"){
   const item=ui.records[+v];
   dialog(t("Verify activation","Etkinleştirmeyi doğrula"),'<p>'+esc(item.ref)+' · '+esc(item.author)+'</p><pre>'+esc(JSON.stringify(item.constraints,null,2))+'</pre><p><code>'+esc(item.sha256)+'</code></p><p>'+t("Rebuild this exact version and replace the current custom policy for this tenant.","Bu sürümü yeniden derle ve kiracının etkin özel kuralını değiştir.")+'</p>'+btn("approve:"+v,t("Verify and activate","Doğrula ve etkinleştir"),"wide primary","shield"));return
@@ -231,11 +246,16 @@ async function action(command){
   const example=refund()?t("Draft a sourced refund reply without sending it","Kaynaklı bir iade yanıtı hazırla ve gönderme"):
    t("Suggest up to 2 sourced tables verified in the last 24 hours using only the catalog.",
      "Son 24 saatte doğrulanmış en fazla 2 tabloyu katalogdan kaynaklarıyla öner.");
-  const guide=offline?t("Edit the example. This offline edition supports 6, 12, 24 or 48 hours and 1–3 tables.","Örneği düzenle. Çevrimdışı sürümde 6, 12, 24 veya 48 saat ve 1–3 tablo seçebilirsin."):
-    t("Edit the example. The local parser accepts 1–168 hours and 1–3 tables.","Örneği düzenle. Yerel ayrıştırıcı 1–168 saat ve 1–3 tablo kabul eder.");
+  const guide=offline?t("The English and Turkish templates work locally. This offline edition supports 6, 12, 24 or 48 hours and 1–3 tables.","Örneği düzenle. Çevrimdışı sürümde 6, 12, 24 veya 48 saat ve 1–3 tablo seçebilirsin."):
+    t("The English and Turkish templates work locally. The local parser accepts 1–168 hours and 1–3 tables.","Örneği düzenle. Yerel ayrıştırıcı 1–168 saat ve 1–3 tablo kabul eder.");
   const model=ui.session?.model?'<p>'+t("Only the model option sends this description to the configured endpoint. Omit personal data.",
     "Yalnızca model seçeneği bu tarifi yapılandırılan adrese gönderir. Kişisel veri ekleme.")+'</p>'+btn("model",t("Ask model","Modele sor"),"wide"):"";
-  dialog(t("Describe the task","İşi tarif et"),'<p>'+guide+'</p><textarea aria-label="'+t("Task","Görev")+'" id="prompt" maxlength="1600">'+esc(example)+'</textarea><p role="alert" id="problem"></p>'+btn("suggest",t("Check locally","Yerel olarak denetle"),"wide primary")+model);return
+  dialog(t("Describe the task","İşi tarif et"),'<p>'+guide+'</p><textarea aria-label="'+t("Task","Görev")+'" id="prompt" dir="auto" maxlength="1600">'+esc(example)+'</textarea><p role="alert" id="problem"></p>'+btn("suggest",t("Check locally","Yerel olarak denetle"),"wide primary")+
+   '<p>'+t("Any language is welcome as a local note. The selected rules stay unchanged.","Her dilde yerel not ekleyebilirsin. Seçili kurallar aynı kalır.")+'</p>'+
+   btn("note",t("Keep text as a note","Metni not olarak sakla"),"wide")+model);return
+ }
+ if(a==="note"){
+  ui.note=$("prompt").value.trim();$("modal").close();$("modal").replaceChildren();render();return
  }
  if(a==="suggest"||a==="model"){
   const text=$("prompt").value.trim();
@@ -258,10 +278,10 @@ async function action(command){
   }catch(err){if($("problem"))$("problem").textContent=err.message;else notify(err.message);return}
   $("modal").close();
   ui.proposal=proposal.request;
-  dialog(t("Review proposal","Öneriyi incele"),'<p>'+esc(proposal.request.goal)+'</p><pre>'+esc(JSON.stringify(proposal.request.constraints,null,2))+'</pre>'+btn("adopt",t("Preview only","Yalnızca önizle"),"wide primary"));return
+  dialog(t("Review proposal","Öneriyi incele"),'<p>'+esc(proposal.request.intent||proposal.request.goal)+'</p><pre>'+esc(JSON.stringify(proposal.request.constraints,null,2))+'</pre>'+btn("adopt",t("Preview only","Yalnızca önizle"),"wide primary"));return
  }
  if(a==="adopt"){
-  $("modal").close();
+  $("modal").close();ui.note="";
   if(ui.proposal.output==="refund-draft/v1"){ui.domain="refund";ui.tab="compare";return refresh()}
   return openPolicy(ui.proposal)
  }

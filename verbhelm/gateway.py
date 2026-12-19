@@ -10,12 +10,12 @@ from pathlib import Path
 from secrets import compare_digest
 from urllib.parse import urlsplit
 
-from .request import parse
+from .request import CATALOG, REFUND, parse
 from .service import Principal
 from .tools import refunds
 from .tools.catalog import ObservedCatalog
 from .tools.contract import label, loads
-from .tools.language import GOAL
+from .tools.language import display_language
 
 SCOPES = {"catalog.read", "procedures.read", "harness.design", "harness.review", "audit.read", "model.propose"}
 IDENTIFIER = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}")
@@ -91,7 +91,9 @@ def snapshot(directory, tenant):
 
 def proposal(prompt, lang="en"):
     """One structured inference. Only a manually reviewed proposal can leave this step."""
-    if not label(prompt, 1600) or lang not in GOAL:
+    lang = display_language(lang)
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 1600 or any(
+            not c.isprintable() and c not in "\r\n\t" for c in prompt):
         raise ValueError("INVALID_INPUT")
     url = urlsplit(os.getenv("VERBHELM_MODEL_URL", ""))
     model = os.getenv("VERBHELM_MODEL")
@@ -99,6 +101,7 @@ def proposal(prompt, lang="en"):
             or url.fragment or not model or not url.path.endswith("/chat/completions")):
         raise ValueError("MODEL_DISABLED")
     system = (
+        'Interpret the task in the language it is written in, independent of the UI locale. '
         'Return only JSON. For read-only table discovery return {"domain":"catalog",'
         '"max_age_h":integer,"max_items":integer}. Use null for a missing number. '
         'For an unsent refund draft return {"domain":"refund"}. '
@@ -128,9 +131,9 @@ def proposal(prompt, lang="en"):
     finally:
         client.close()
     if parsed == {"domain": "refund"}:
-        candidate = {"goal": refunds.GOALS[lang], "output": refunds.OUTPUT, "constraints": refunds.POLICY}
+        candidate = {"intent": REFUND, "output": refunds.OUTPUT, "constraints": refunds.POLICY}
     elif isinstance(parsed, dict) and set(parsed) == {"domain", "max_age_h", "max_items"} and parsed["domain"] == "catalog":
-        candidate = {"goal": GOAL[lang], "constraints": {"read_only": True, **{
+        candidate = {"intent": CATALOG, "constraints": {"read_only": True, **{
             k: parsed[k] for k in ("max_age_h", "max_items") if parsed[k] is not None}}}
     else:
         raise ValueError("UNSUPPORTED_GOAL")

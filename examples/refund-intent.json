@@ -1,0 +1,6 @@
+{
+  "intent": "refund.draft",
+  "description": "Préparer une réponse avec une source vérifiée, sans envoi.",
+  "lang": "fr-CA",
+  "constraints": {"read_only": true, "send": false}
+}

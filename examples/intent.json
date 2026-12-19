@@ -1,0 +1,6 @@
+{
+  "intent": "catalog.search",
+  "description": "過去12時間以内に確認された出典付きのテーブルを最大3件提案する",
+  "lang": "ja-JP",
+  "constraints": {"read_only": true, "max_age_h": 12, "max_items": 3}
+}

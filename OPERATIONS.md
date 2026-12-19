@@ -35,6 +35,12 @@ Bootstrap is for evaluation on a trusted computer. Both credentials appear in th
 
 To renew the local example, stop Studio, move the existing `.verbhelm/access` directory to a secure backup, run bootstrap again and recreate the Studio container. Keep `.verbhelm/compose.env` paired with the database volume. A single-file Docker bind mount may keep the old inode across an atomic file replacement. Recreate the container after rotation and confirm the old credentials fail.
 
+## Portability and upgrades
+
+Use [stable intent IDs](PORTABILITY.md) in new integrations. Responses include a machine contract when a request is complete. Existing shorthand goals still work. The compiler, hosted service and CLI require Python. An exported bundle can run with Node.js alone. The data-only kit is independent of both runtimes.
+
+The runtime fingerprint changed in 0.3.0. Re-save and independently approve custom policies after upgrading. Preserve a backup and verify status lookups. The built-in identifiers are unchanged.
+
 ## HTTP contract
 
 `GET /` serves Studio. `GET /healthz` checks liveness. `GET /readyz` checks identity configuration and database access. The readiness probe does not check individual catalogs, credentials or model availability. `GET /openapi.json` exposes the route list.

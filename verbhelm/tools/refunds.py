@@ -4,6 +4,7 @@ from datetime import date
 from time import monotonic
 
 from .contract import label
+from .language import TAG_SCHEMA, display_language
 
 REF = "refund@1"
 OUTPUT = "refund-draft/v1"
@@ -22,7 +23,7 @@ INPUT = {"type": "object", "required": ["product"], "additionalProperties": Fals
     "product": {"type": "string", "minLength": 1, "maxLength": 80},
     "transaction_date": {"type": "string", "format": "date"},
     "sensitive": {"type": "boolean"}, "tool": {"type": "string", "maxLength": 100},
-    "lang": {"enum": ["en", "tr"]}}}
+    "lang": TAG_SCHEMA}}
 SCHEMA = {"type": "object", "required": ["status", "sources"], "additionalProperties": False,
           "properties": {"status": {"enum": ["draft", "review", "needs_input", "blocked"]},
                          "sources": {"type": "array", "maxItems": 1, "items": {"type": "string"}},
@@ -69,8 +70,7 @@ def validate(data):
         raise ValueError("INVALID_INPUT")
     if "sensitive" in data and type(data["sensitive"]) is not bool:
         raise ValueError("INVALID_INPUT")
-    if data.get("lang", "en") not in ("en", "tr"):
-        raise ValueError("UNSUPPORTED_LANGUAGE")
+    display_language(data.get("lang", "en"))
     if "transaction_date" in data:
         try:
             day = date.fromisoformat(data["transaction_date"])
@@ -102,4 +102,4 @@ def execute(data, adapter, scopes, deadline=None):
     _, _, _, source, verified = matches[0]
     if not verified or source not in FRAGMENTS:
         return {"status": "review", "reason": "UNVERIFIED_SOURCE", "sources": []}
-    return {"status": "draft", "draft": FRAGMENTS[source][data.get("lang") == "tr"], "sources": [source]}
+    return {"status": "draft", "draft": FRAGMENTS[source][display_language(data.get("lang", "en")) == "tr"], "sources": [source]}

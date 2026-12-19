@@ -3,7 +3,9 @@ import json
 import sys
 
 from . import __version__
+from .request import INTENTS
 from .tools import refunds
+from .tools.language import TAG_SCHEMA
 from .tools.contract import INPUT_SCHEMA, loads
 
 PROTOCOL = "2025-06-18"
@@ -12,11 +14,15 @@ TEXT = {"type": "string", "minLength": 1}
 TOOLS = [
     {
         "name": "harness_resolve",
-        "description": "Find a read-only KPI or refund draft harness. Use goal 'Suggest sourced tables for a KPI' with explicit constraints. No live execution.",
+        "description": "Find a read-only harness using intent catalog.search or refund.draft and explicit constraints. Optional localized descriptions never set policy. Legacy goal templates are supported.",
         "inputSchema": {
-            "type": "object", "additionalProperties": False, "required": ["goal"],
+            "type": "object", "additionalProperties": False,
+            "oneOf": [{"required": ["intent"]},
+                      {"required": ["goal"], "not": {"required": ["description"]}}],
             "properties": {
-                "lang": {"enum": ["en", "tr"]},
+                "lang": TAG_SCHEMA,
+                "intent": {"enum": list(INTENTS)},
+                "description": {"type": "string", "maxLength": 1600},
                 "goal": {**TEXT, "maxLength": 500}, "output": {"enum": ["tables/v1", refunds.OUTPUT]},
                 "constraints": {"type": "object", "additionalProperties": False, "properties": {
                     "max_age_h": {"type": "integer", "minimum": 1, "maximum": 168},
@@ -66,7 +72,7 @@ def error(code, message):
 TR_DESCRIPTIONS = {
     "harness_resume": "Bekleyen kural sorusunu yanıtla.",
     "harness_cancel": "Bekleyen soruyu iptal et. Tamamlanan işler korunur.",
-    "harness_resolve": "KPI için kaynaklı tablo önerme paketini belirtilen kısıtlarla eşleştir.",
+    "harness_resolve": "KPI için catalog.search veya iade taslağı için refund.draft ve açık kısıtlarla eşleştir.",
     "harness_run": "Onaylı yerel katalog örneğini çalıştır. Tekrar için aynı request_key değerini kullan.",
     "harness_status": "Kayıtlı işi veya kural kimliğine göre kabul testi sonuçlarını getir.",
 }

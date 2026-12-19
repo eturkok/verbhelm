@@ -2,25 +2,44 @@
   <img src="verbhelm/verbhelm.png" width="128" height="128" alt="Verbhelm">
 </p>
 <h1 align="center">Verbhelm</h1>
-<p align="center"><strong>Describe a task. See which decisions change. Export the tested Python code.</strong></p>
+<p align="center"><strong>Describe a task. See which decisions change. Run the same policy across languages.</strong></p>
 <p align="center"><a href="#try-it-offline">Quick start</a> · <a href="#run-studio-with-postgresql">Studio</a> · <a href="#use-it-from-an-agent">MCP</a> · <a href="OPERATIONS.md">Operations</a> · <a href="README.tr.md">Türkçe</a></p>
 
-[![Verbhelm CI](https://github.com/eturkok/verbhelm/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/eturkok/verbhelm/actions/workflows/test.yml) [![License](https://img.shields.io/badge/license-Apache_2.0-1745be)](LICENSE) [![Release](https://img.shields.io/github/v/release/eturkok/verbhelm?color=08795d)](https://github.com/eturkok/verbhelm/releases/latest) &nbsp; **0.2.0** · Python 3.9+ for offline use · Self-hosted pilot
+[![Verbhelm CI](https://github.com/eturkok/verbhelm/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/eturkok/verbhelm/actions/workflows/test.yml) [![License](https://img.shields.io/badge/license-Apache_2.0-1745be)](LICENSE) [![Release](https://img.shields.io/github/v/release/eturkok/verbhelm?color=08795d)](https://github.com/eturkok/verbhelm/releases/latest) &nbsp; **0.3.0** · JSON · Python · Node.js · Self-hosted pilot
 
-Verbhelm turns a task description into a small, inspectable **agent harness**. The harness specifies which tools an agent may call, which evidence it must collect and when it must stop. An exact policy match reuses an approved harness. A new policy stays in draft until a second person reviews it.
+Verbhelm turns a task description into a portable **agent harness**. Its versioned JSON contract works across programming languages. The harness specifies which tools an agent may call, which evidence it must collect and when it must stop. An exact policy match reuses an approved harness. A new policy stays in draft until a second person reviews it.
 
 > **“Suggest up to 3 sourced tables verified in the last 12 hours using only the catalog.”**
 >
 > One table qualifies. Open `channel_sales` in Studio to see why it dropped out. Its source was verified 18 hours ago. Switch to 24 hours and the table returns.
 
+## Start with a contract
+
+**[Download data-only contracts](https://github.com/eturkok/verbhelm/releases/download/v0.3.0/verbhelm-contracts-0.3.0.zip)** · [Implement in any language](PORTABILITY.md)
+
+Send this JSON to `POST /api/v1/resolve` or `harness_resolve`. No English or Turkish task sentence is required.
+
+```json
+{"intent":"catalog.search","constraints":{"read_only":true,"max_age_h":12,"max_items":3}}
+```
+
+The response includes a language-neutral `contract` with policy rules, tool permissions and input/output schemas. Select **JSON → Download contract** in Studio. Alternatively, use the compiler from this checkout.
+
+```sh
+python3 -m verbhelm contract examples/intent.json
+python3 -m verbhelm --demo resolve examples/refund-intent.json
+```
+
+The data-only download includes 13 configurations and 241 conformance cases. Each executable ZIP also runs independently with **Node.js 20+** or **Python 3.9+**. The optional `description` can use any writing system and never changes policy. [Japanese example](examples/intent.json) · [French example](examples/refund-intent.json)
+
 ## Try it offline
 
-**[Download Studio](https://github.com/eturkok/verbhelm/releases/download/v0.2.0/Verbhelm-Studio-0.2.0.html)** · [Python wheel, source and bundles](https://github.com/eturkok/verbhelm/releases/tag/v0.2.0) · [Container image](https://github.com/eturkok/verbhelm/pkgs/container/verbhelm)
+**[Download Studio](https://github.com/eturkok/verbhelm/releases/download/v0.3.0/Verbhelm-Studio-0.3.0.html)** · [Python wheel, source and bundles](https://github.com/eturkok/verbhelm/releases/tag/v0.3.0) · [Container image](https://github.com/eturkok/verbhelm/pkgs/container/verbhelm)
 
 Install the CLI directly from the versioned wheel.
 
 ```sh
-python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v0.2.0/verbhelm-0.2.0-py3-none-any.whl
+python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v0.3.0/verbhelm-0.3.0-py3-none-any.whl
 verbhelm demo
 ```
 
@@ -52,7 +71,7 @@ Switch to **Refunds** and try conflicting procedures, an unverified source or a 
 | Custom catalog | Choose 1–168 hours and 1–3 tables. Activate one custom policy per tenant | `catalog.read` | Same checks against the chosen limits |
 | `refund@1` | Apply the procedure in force on the transaction date. No sending or money movement | `procedures.read` | 13 cases and 4 mutations |
 
-The local parser accepts [specific English and Turkish phrases](verbhelm/request.py) and structured JSON. The optional model integration can propose a contract for review. It cannot generate executable code, add tools or activate a draft. A harness runs a deterministic workflow with at most one read. Catalog order comes from the source. The refund procedures are examples.
+Structured JSON works independently of the writing language. The local parser also accepts [English and Turkish shorthand](verbhelm/request.py). The optional model integration can propose a contract for review. It cannot generate executable code, add tools or activate a draft. A harness runs a deterministic workflow with at most one read. Catalog order comes from the source. The refund procedures are examples.
 
 ## Run Studio with PostgreSQL
 
@@ -89,19 +108,23 @@ python3 -m verbhelm --demo run examples/refund-run.json
 python3 -m verbhelm diff
 ```
 
-Use a fresh `request_key` for each new observation. Reusing the same key and payload returns the stored result after authorization checks. Changing the payload while keeping the key causes a conflict.
+The compiler and server use Python. HTTP and MCP clients may use any language. Use a fresh `request_key` for each new observation. Reusing the same key and payload returns the stored result after authorization checks. Changing the payload while keeping the key causes a conflict.
 
-## Take the Python bundle with you
+## Take a bundle with you
 
 ```sh
 python3 -m verbhelm build examples/resolve.json -o catalog.zip
 python3 -m zipfile -e catalog.zip catalog-bundle
 cd catalog-bundle
+# Choose either runtime
+node runner.mjs --verify
+node runner.mjs
+# Or use Python
 python3 runner.py
 python3 -m unittest discover -s tests -v
 ```
 
-Each ZIP includes `harness.json`, input and output schemas, tool policy, Python source, fixtures, a skill description, tests, verification evidence and a file hash manifest. Inspect `evidence/verification.json` to see which test caught each deliberately broken rule. Export fails if an expected violation escapes detection. Catalog packages also include a behavior diff. File hashes detect changes. Verify the origin of any package before running it.
+Each executable ZIP includes `contract.json`, `conformance.json`, `runner.mjs`, `harness.json`, input and output schemas, tool policy, Python source, fixtures, a skill description, tests, verification evidence and a file hash manifest. Inspect `evidence/verification.json` to see which test caught each deliberately broken rule. Export fails if an expected violation escapes detection. Catalog packages also include a behavior diff. File hashes detect changes. Verify the origin of any package before running it.
 
 ## Verify the project
 
@@ -113,7 +136,7 @@ python3 examples/mcp_client.py
 
 The [development set](evaluation/development.jsonl) contains ten catalog and ten refund scenarios. Hidden tasks must stay outside the repository. `python3 -m evaluation.check --holdout /private/tasks.jsonl` checks separation only. The project makes no claim about unseen tasks or production performance. [CI](.github/workflows/test.yml) also tests PostgreSQL, HTTP, the installed wheel and the browser workflow.
 
-English is the default in the UI, CLI, MCP descriptions and guides. Select **TR** in Studio or use `--lang tr` before a CLI command. Machine identifiers and status codes stay stable. [Türkçe kılavuz](README.tr.md) · [Logo](BRAND.md)
+English is the default in the UI, CLI, MCP descriptions and guides. Select **TR** in Studio or use `--lang tr` before a CLI command. Regional tags such as `tr-TR` are accepted. Other untranslated locales fall back to English. Machine identifiers and status codes stay stable. [Türkçe kılavuz](README.tr.md) · [Logo](BRAND.md)
 
 ## License
 
