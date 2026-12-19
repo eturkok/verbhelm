@@ -6,6 +6,7 @@
 !verbhelm/studio.html
 !verbhelm/studio.css
 !verbhelm/studio.js
+!verbhelm/runner.mjs
 !verbhelm/verbhelm.png
 !verbhelm/tools/
 !verbhelm/tools/*.py

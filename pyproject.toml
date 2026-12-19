@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "verbhelm"
 dynamic = ["version"]
-description = "Compile and review portable, tested Python harnesses for read-only workflows"
+description = "Compile and review portable, tested agent harnesses for read-only workflows"
 requires-python = ">=3.9"
 readme = "README.md"
 license = "Apache-2.0"
@@ -33,5 +33,5 @@ packages = ["verbhelm", "verbhelm.tools", "verbhelm.fixtures"]
 version = {attr = "verbhelm.__version__"}
 
 [tool.setuptools.package-data]
-verbhelm = ["LICENSE", "NOTICE", "studio.html", "studio.css", "studio.js", "verbhelm.png"]
+verbhelm = ["LICENSE", "NOTICE", "runner.mjs", "studio.html", "studio.css", "studio.js", "verbhelm.png"]
 "verbhelm.fixtures" = ["*.json"]

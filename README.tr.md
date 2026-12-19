@@ -2,16 +2,30 @@
   <img src="verbhelm/verbhelm.png" width="128" height="128" alt="Verbhelm">
 </p>
 <h1 align="center">Verbhelm</h1>
-<p align="center"><strong>İşi tarif et. Hangi kararların değiştiğini gör. Test edilmiş Python kodunu indir.</strong></p>
+<p align="center"><strong>İşi tarif et. Hangi kararların değiştiğini gör. Aynı kuralı farklı dillerde çalıştır.</strong></p>
 <p align="center"><a href="README.md">English</a> · <a href="OPERATIONS.md">İşletim kılavuzu (EN)</a> · <a href="BRAND.md">Logo</a></p>
 
-[![Verbhelm CI](https://github.com/eturkok/verbhelm/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/eturkok/verbhelm/actions/workflows/test.yml) [![License](https://img.shields.io/badge/license-Apache_2.0-1745be)](LICENSE) [![Release](https://img.shields.io/github/v/release/eturkok/verbhelm?color=08795d)](https://github.com/eturkok/verbhelm/releases/latest) &nbsp; **0.2.0** · Çevrimdışı kullanım için Python 3.9+ · Pilot sürüm
+[![Verbhelm CI](https://github.com/eturkok/verbhelm/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/eturkok/verbhelm/actions/workflows/test.yml) [![License](https://img.shields.io/badge/license-Apache_2.0-1745be)](LICENSE) [![Release](https://img.shields.io/github/v/release/eturkok/verbhelm?color=08795d)](https://github.com/eturkok/verbhelm/releases/latest) &nbsp; **0.3.0** · JSON · Python · Node.js · Pilot sürüm
 
-Verbhelm, bir ajanın hangi aracı çağırabileceğini, hangi kanıtları toplaması gerektiğini ve ne zaman duracağını tanımlayan Python paketi üretir. Kurallar onaylı bir sürümle bire bir eşleşirse paket yeniden kullanılır. Yeni bir katalog kuralı, başka bir kullanıcı onaylayana kadar taslak olarak kalır.
+Verbhelm, bir ajanın hangi aracı çağırabileceğini, hangi kanıtları toplaması gerektiğini ve ne zaman duracağını tanımlayan taşınabilir bir JSON sözleşmesi üretir. Kurallar onaylı bir sürümle bire bir eşleşirse paket yeniden kullanılır. Yeni bir katalog kuralı, başka bir kullanıcı onaylayana kadar taslak olarak kalır.
+
+## Dilden bağımsız kullanım
+
+HTTP veya MCP üzerinden aşağıdaki JSON ile kural seçebilirsin. Herhangi bir dilde görev cümlesi yazmak zorunlu değildir.
+
+```json
+{"intent":"catalog.search","constraints":{"read_only":true,"max_age_h":12,"max_items":3}}
+```
+
+[Çalıştırılabilir kod içermeyen paketi indir](https://github.com/eturkok/verbhelm/releases/download/v0.3.0/verbhelm-contracts-0.3.0.zip). 13 yapılandırmanın sözleşmeleri, örnek verileri ve toplam 241 uyumluluk testi bulunur. [Uygulama kılavuzu](PORTABILITY.md)
+
+Stüdyo’da **JSON → Sözleşmeyi indir** ile tek bir kuralı alabilirsin. Çalıştırılabilir ZIP’lerde Python 3.9+ veya Node.js 20+ kullanabilirsin. Node.js ile `node runner.mjs --verify` testleri çalıştırır. Her iki çalıştırıcı da `--input -` seçeneğiyle standart girdiden JSON okur.
+
+Görev açıklaması her dilde yazılabilir. Kural ve izinler yapılandırılmış alanlardan gelir. Yerel metin kalıpları İngilizce ve Türkçedir. Serbest metin yorumlama bağlı modelin dil desteğine göre çalışır. `tr-TR` Türkçe görünümü açar. Çevrilmemiş dillerde İngilizce kullanılır.
 
 ## Kurulumsuz dene
 
-**[Stüdyo’yu indir](https://github.com/eturkok/verbhelm/releases/download/v0.2.0/Verbhelm-Studio-0.2.0.html)** · [Python paketi, kaynak ve ZIP dosyaları](https://github.com/eturkok/verbhelm/releases/tag/v0.2.0) · [Konteyner imajı](https://github.com/eturkok/verbhelm/pkgs/container/verbhelm)
+**[Stüdyo’yu indir](https://github.com/eturkok/verbhelm/releases/download/v0.3.0/Verbhelm-Studio-0.3.0.html)** · [Python paketi, kaynak ve ZIP dosyaları](https://github.com/eturkok/verbhelm/releases/tag/v0.3.0) · [Konteyner imajı](https://github.com/eturkok/verbhelm/pkgs/container/verbhelm)
 
 Stüdyo’yu kaynaktan oluşturmak için aşağıdaki komutları çalıştır.
 
