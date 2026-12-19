@@ -1,16 +1,26 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "verbhelm"
 dynamic = ["version"]
-description = "Compile a read-only catalog task into a portable, tested Python harness"
+description = "Compile and review portable, tested Python harnesses for read-only workflows"
 requires-python = ">=3.9"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{name = "Verbhelm contributors"}]
+keywords = ["agents", "mcp", "harness", "verification"]
 dependencies = []
 
+[project.optional-dependencies]
+server = ["fastapi>=0.118,<1", "uvicorn>=0.35,<1", "psycopg[binary]>=3.2,<4"]
+test = ["httpx>=0.28,<1"]
+
 [project.urls]
+Documentation = "https://github.com/eturkok/verbhelm#readme"
+Issues = "https://github.com/eturkok/verbhelm/issues"
 Repository = "https://github.com/eturkok/verbhelm"
 
 [project.scripts]
@@ -23,4 +33,5 @@ packages = ["verbhelm", "verbhelm.tools", "verbhelm.fixtures"]
 version = {attr = "verbhelm.__version__"}
 
 [tool.setuptools.package-data]
+verbhelm = ["LICENSE", "NOTICE", "studio.html", "studio.css", "studio.js", "verbhelm.png"]
 "verbhelm.fixtures" = ["*.json"]

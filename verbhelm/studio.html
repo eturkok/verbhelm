@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Verbhelm Studio</title>
+<style nonce="{{NONCE}}">{{CSS}}</style>
+</head>
+<body>
+<header><div class="wrap topline">
+<div class="brand"><img alt="" width="36" height="36" src="data:image/png;base64,{{LOGO}}">Verbhelm</div>
+<nav id="nav" aria-label="Workspace"></nav><div class="actions" id="actions"></div>
+</div></header>
+<main class="wrap" id="main"></main>
+<footer class="wrap"><span>Verbhelm <code>v{{VERSION}}</code></span><span id="foot"></span></footer>
+<details class="wrap license"><summary>Apache License 2.0</summary><pre>{{NOTICE}}
+{{LICENSE}}</pre></details>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<dialog id="modal"></dialog>
+<script nonce="{{NONCE}}" type="application/json" id="state">{{CONFIG}}</script>
+<script nonce="{{NONCE}}">{{JS}}</script>
+</body>
+</html>

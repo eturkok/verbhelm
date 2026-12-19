@@ -1,0 +1,5 @@
+{
+  "goal": "Draft a sourced refund reply without sending it",
+  "output": "refund-draft/v1",
+  "constraints": {"read_only": true, "send": false}
+}

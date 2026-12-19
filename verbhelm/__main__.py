@@ -55,16 +55,19 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=__version__,
                         help=text("Show version", "Sürümü göster"))
     parser.add_argument("--demo", action="store_true",
-                        help=text("Grant catalog.read on synthetic data", "Sentetik katalog okumasına izin ver"))
+                        help=text("Enable synthetic catalog and refund tools", "Sentetik katalog ve iade araçlarını aç"))
     parser.add_argument("--state", type=Path, default=Path(".verbhelm/jobs.sqlite"),
                         help=text("Local demo job database", "Yerel iş veritabanı"))
     commands = parser.add_subparsers(dest="command", required=True)
     descriptions = {
+        "studio": text("Build a standalone offline Studio page", "Çevrimdışı Stüdyo sayfası oluştur"),
         "demo": text("Run the offline demo and mutation tests", "Yerel örneği ve hata testlerini çalıştır"),
         "diff": text("Compare the 24h and 12h policies", "24 ve 12 saatlik kuralları karşılaştır"),
         "mcp": text("Start the stdio MCP server", "MCP sunucusunu stdio ile başlat"),
         "resolve": text("Match a goal to a bundle", "Tarife uygun paketi bul"),
         "run": text("Run an approved bundle", "Onaylı paketi çalıştır"),
+        "resume": text("Answer a pending question", "Bekleyen soruyu yanıtla"),
+        "cancel": text("Cancel a pending clarification", "Bekleyen soruyu iptal et"),
         "status": text("Read a job or evidence", "İşi veya kanıtı görüntüle"),
         "build": text("Export a portable archive", "Taşınabilir paket oluştur"),
     }
@@ -72,6 +75,9 @@ def main(argv=None):
         cmd = commands.add_parser(name, help=description, description=description, add_help=False,
                                   allow_abbrev=False)
         add_help(cmd, lang)
+        if name == "studio":
+            cmd.add_argument("-o", "--output", type=Path, default=Path("Verbhelm-Studio.html"))
+            continue
         if name in ("demo", "diff", "mcp"):
             continue
         request_help = text("JSON file or - for stdin", "JSON dosyası veya standart girdi için -")
@@ -85,12 +91,20 @@ def main(argv=None):
             cmd.add_argument("-o", "--output", type=Path, required=True, help=text("ZIP file", "ZIP dosyası"))
     args = parser.parse_args(argv)
     try:
-        if args.command == "demo":
+        if args.command == "studio":
+            from .studio import render
+            if args.output.exists():
+                raise ValueError("OUTPUT_EXISTS")
+            markup, _ = render(lang, standalone=True)
+            with args.output.open("x", encoding="utf-8") as stream:
+                stream.write(markup)
+            response = {"status": "completed", "file": str(args.output)}
+        elif args.command == "demo":
             response = demo(lang)
         elif args.command == "diff":
             response = sample_diff()
         else:
-            if args.command in ("mcp", "run", "status") and args.demo:
+            if args.command != "build" and args.demo:
                 args.state.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             service = Service(args.state, DEMO if args.demo else DENIED, lang=lang)
             if args.command == "mcp":

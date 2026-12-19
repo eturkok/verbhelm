@@ -1,0 +1,5 @@
+{
+  "bundle_ref": "refund@1",
+  "input": {"product": "standard", "transaction_date": "2026-06-04", "sensitive": false},
+  "request_key": "refund-preview-01"
+}

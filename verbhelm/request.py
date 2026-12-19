@@ -2,6 +2,7 @@
 import re
 from dataclasses import dataclass
 
+from .tools import refunds
 from .tools.contract import Policy, bounded, label
 from .tools.language import GOAL, LANGUAGES, QUESTIONS
 
@@ -14,8 +15,8 @@ TEMPLATES = (
     r"son (?P<age>[0-9]{1,3}) saatte doğrulanmış (?:kayıt|kaynak) yoksa tahmin yapma[.]?",
     r"son (?P<age>[0-9]{1,3}) saatte doğrulanmış en fazla (?P<count>[1-9][0-9]?) "
     r"tabloyu katalogdan kaynaklarıyla öner[.]?",
-    r"suggest up to (?P<count>[1-9][0-9]?) sourced tables verified in the last "
-    r"(?P<age>[0-9]{1,3}) hours using only the catalog[.]?",
+    r"suggest up to (?P<count>[1-9][0-9]?) sourced tables? verified in the last "
+    r"(?P<age>[0-9]{1,3}) hours? using only the catalog[.]?",
 )
 
 
@@ -46,15 +47,22 @@ class Request:
         return self.reference in APPROVED
 
 
-def parse(body, lang="en") -> Request:
+@dataclass(frozen=True)
+class RefundRequest:
+    goal: str
+    budget: int
+    lang: str
+    reference = refunds.REF
+    approved = True
+
+
+def parse(body, lang="en"):
     if not isinstance(body, dict) or body.keys() - {"goal", "output", "constraints", "lang",
                                                    "available_ms", "mode"}:
         raise RequestProblem("INVALID_REQUEST")
     lang = body.get("lang", lang)
     if lang not in LANGUAGES:
         raise RequestProblem("UNSUPPORTED_LANGUAGE")
-    if body.get("output", OUTPUT) != OUTPUT:
-        raise RequestProblem("UNSUPPORTED_OUTPUT")
     budget = body.get("available_ms", 4000)
     if not bounded(budget, 1, 60000):
         raise RequestProblem("INVALID_BUDGET")
@@ -66,6 +74,17 @@ def parse(body, lang="en") -> Request:
         raise RequestProblem("INVALID_GOAL")
     normalized = " ".join(goal.replace("İ", "i").casefold().split())
     values = body.get("constraints", {})
+    if body.get("output") == refunds.OUTPUT or goal in refunds.GOALS.values():
+        if body.get("output", refunds.OUTPUT) != refunds.OUTPUT:
+            raise RequestProblem("UNSUPPORTED_OUTPUT")
+        if goal not in refunds.GOALS.values():
+            raise RequestProblem("UNSUPPORTED_GOAL")
+        if not isinstance(values, dict) or values.keys() != refunds.POLICY.keys() or any(
+                values[key] is not flag for key, flag in refunds.POLICY.items()):
+            raise RequestProblem("DRAFT_ONLY_REQUIRED")
+        return RefundRequest(goal, budget, lang)
+    if body.get("output", OUTPUT) != OUTPUT:
+        raise RequestProblem("UNSUPPORTED_OUTPUT")
     if not isinstance(values, dict) or values.keys() - QUESTIONS[lang].keys():
         raise RequestProblem("UNSUPPORTED_CONSTRAINT")
     if "read_only" in values and values["read_only"] is not True:
@@ -101,6 +120,4 @@ def parse(body, lang="en") -> Request:
     except ValueError as exc:
         raise RequestProblem(str(exc)) from exc
     req = Request(goal, policy, budget, mode, source, lang)
-    if not req.approved and mode == "reuse_only":
-        raise RequestProblem("NO_MATCH")
     return req

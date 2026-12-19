@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: verbhelm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python3 -m verbhelm.bootstrap}
+      APP_PASSWORD: ${APP_PASSWORD:?Provide the generated env file}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/10-verbhelm.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "verbhelm"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    networks: [internal]
+  studio:
+    build: .
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev,mode=1777
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      VERBHELM_DATABASE: postgresql://verbhelm_app:${APP_PASSWORD}@db:5432/verbhelm
+      VERBHELM_KEYS_FILE: /run/keys.json
+    volumes:
+      - ./.verbhelm/access/keys.json:/run/keys.json:ro
+    networks: [internal, edge]
+volumes:
+  data:
+networks:
+  internal:
+    internal: true
+  edge: {}

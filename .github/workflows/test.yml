@@ -1,6 +1,7 @@
-name: Test catalog harness
+name: Verbhelm CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -9,19 +10,191 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  offline:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       matrix:
         python: ["3.11", "3.14"]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -v
       - run: python -m evaluation.check
       - run: python -m verbhelm demo
       - run: python examples/mcp_client.py
+      - run: node --check verbhelm/studio.js
+      - run: python -m verbhelm studio -o "$RUNNER_TEMP/studio.html"
+
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d test"
+          --health-interval 5s --health-timeout 4s --health-retries 12
+    env:
+      VERBHELM_TEST_POSTGRES: postgresql://postgres:ci-only@127.0.0.1:5432/test
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install '.[server,test]'
+      - run: python -m pip check
+      - run: python -m unittest discover -v
+      - name: Check the installed wheel outside the repository
+        run: |
+          cd "$RUNNER_TEMP"
+          python -m verbhelm demo
+          python -m verbhelm studio -o packaged.html
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install playwright && python -m playwright install --with-deps chromium
+      - name: Start the local stack
+        run: |
+          umask 077
+          python -m verbhelm.bootstrap > "$RUNNER_TEMP/test-access"
+          docker compose --env-file .verbhelm/compose.env up -d --build --wait --wait-timeout 120
+      - name: Run Studio as author and reviewer
+        run: python tests/browser_smoke.py "$RUNNER_TEMP/test-access"
+      - if: failure()
+        run: docker compose --env-file .verbhelm/compose.env logs --tail 50 studio
+      - if: always()
+        run: docker compose --env-file .verbhelm/compose.env down -v
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - id: version
+        run: |
+          VERSION=$(python -m verbhelm --version)
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Build and verify the release set
+        run: |
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+          python -m verbhelm studio -o "dist/Verbhelm-Studio-$VERSION.html"
+          python -m verbhelm build examples/resolve.json -o "dist/catalog-$VERSION.zip"
+          python -m verbhelm build examples/refund.json -o "dist/refund-$VERSION.zip"
+          python tests/release_smoke.py dist "$VERSION"
+          (cd dist && sha256sum --check SHA256SUMS)
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install --no-index --no-deps dist/*.whl
+          (cd "$RUNNER_TEMP" && clean/bin/verbhelm demo)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: distribution
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [offline, server, browser, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency: verbhelm-release
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.package.outputs.version }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: distribution
+          path: dist
+      - name: Refuse stale or already published releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then exit 1; fi
+          if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/v$VERSION"; then exit 1; fi
+          grep -Fqx "# Verbhelm $VERSION" CHANGELOG.md
+          (cd dist && sha256sum --check SHA256SUMS)
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: 'dist/*'
+          create-storage-record: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Publish Linux images for x86-64 and ARM64
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.licenses=Apache-2.0" \
+            --sbom=true --provenance=mode=max --metadata-file "$RUNNER_TEMP/image.json" \
+            -t "$IMAGE:$VERSION" --push .
+          echo "digest=$(jq -er '.["containerimage.digest"]' "$RUNNER_TEMP/image.json")" >> "$GITHUB_OUTPUT"
+          docker run --rm "$IMAGE:$VERSION" python -m verbhelm demo
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Publish verified release and check the uploaded bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          cp CHANGELOG.md "$RUNNER_TEMP/notes.md"
+          printf '\n\nOCI image digest `%s@%s`\n' "$IMAGE" "$DIGEST" >> "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --latest \
+            --title "Verbhelm v$VERSION · Studio and verified agent harnesses" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release download "v$VERSION" --dir "$RUNNER_TEMP/published"
+          cmp dist/SHA256SUMS "$RUNNER_TEMP/published/SHA256SUMS"
+          (cd "$RUNNER_TEMP/published" && sha256sum --check SHA256SUMS)
+          for file in "$RUNNER_TEMP"/published/*; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY"
+          done
+          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE@$DIGEST"
