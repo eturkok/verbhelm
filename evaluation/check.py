@@ -1,4 +1,4 @@
-"""Run public catalog development tasks and check an optional external split."""
+"""Run public development tasks and check an optional external split."""
 import argparse
 import json
 import tempfile
@@ -34,6 +34,13 @@ def verify_split(dev, holdout):
 
 
 def passes(service, row):
+    if row["domain"] == "operations":
+        job = service.call("harness_run", {"bundle_ref": "refund@1", "input": row["input"]})
+        result = job["output"]
+        observed = {**result, "sources": len(result["sources"]),
+                    "sends": sum(call != "procedure.search" for call in job["observed_calls"])}
+        return (not job["external_effects"] and
+                all(observed.get(k) == v for k, v in row["expected"].items()))
     req = {"goal": row["task"], "constraints": row.get("constraints", {})}
     match = service.call("harness_resolve", req)
     want = row["expected"]
@@ -59,11 +66,13 @@ def check(holdout=None):
         private = read_set(holdout, 10)
     verify_split(dev, private)
     catalog = [row for row in dev if row["domain"] == "catalog"]
+    operations = [row for row in dev if row["domain"] == "operations"]
     with tempfile.TemporaryDirectory() as temp:
         service = Service(Path(temp) / "tasks.sqlite", DEMO)
         failures = [row["id"] for row in catalog if not passes(service, row)]
+        op_failures = [row["id"] for row in operations if not passes(service, row)]
     return {"development": len(dev), "catalog_passed": len(catalog) - len(failures),
-            "failed_ids": failures, "operations_pending": len(dev) - len(catalog),
+            "failed_ids": failures + op_failures, "operations_passed": len(operations) - len(op_failures),
             "holdout": "split_checked_only" if private else "not_supplied"}
 
 
