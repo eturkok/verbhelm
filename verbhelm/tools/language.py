@@ -1,5 +1,19 @@
 """Display language only. Policy, machine codes and stored identifiers are stable."""
 import argparse
+import re
+
+# Compact locale tags. Policy matching never uses the display locale.
+TAG_PATTERN = r"^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+TAG_SCHEMA = {"type": "string", "pattern": TAG_PATTERN, "maxLength": 63}
+
+
+def display_language(tag):
+    if not isinstance(tag, str) or len(tag) > 63 or not re.fullmatch(TAG_PATTERN, tag, re.ASCII):
+        raise ValueError("INVALID_LANGUAGE_TAG")
+    base = tag.partition("-")[0].lower()
+    return base if base in LANGUAGES else "en"
+
+
 
 LANGUAGES = ("en", "tr")
 SAMPLE = {"en": "sales by channel", "tr": "kanal bazında satış"}
@@ -28,7 +42,7 @@ RULES_TR = {
 def select_language(argv):
     """Read the optional language switch before building localized help."""
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
-    parser.add_argument("--lang", choices=LANGUAGES, default="en")
+    parser.add_argument("--lang", type=display_language, metavar="TAG", default="en")
     return parser.parse_known_args(argv)[0].lang
 
 
@@ -36,7 +50,7 @@ def parser_for(lang, en, tr, **kwargs):
     parser = argparse.ArgumentParser(description=tr if lang == "tr" else en,
                                      add_help=False, allow_abbrev=False, **kwargs)
     add_help(parser, lang)
-    parser.add_argument("--lang", choices=LANGUAGES, default="en",
+    parser.add_argument("--lang", type=display_language, metavar="TAG", default="en",
                         help="Arayüz dili (varsayılan en)" if lang == "tr"
                         else "Display language (default en)")
     return parser
