@@ -1,0 +1,113 @@
+"""Verbhelm local CLI."""
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from . import __version__
+from .bundle import build
+from .mcp import serve
+from .request import RequestProblem, parse
+from .review import sample_diff
+from .service import DEMO, DENIED, Service
+from .tools.language import GOAL, SAMPLE, add_help, parser_for, select_language
+from .tools.contract import loads
+
+
+def read_body(value):
+    if value == "-":
+        return loads(sys.stdin.read())
+    return loads(Path(value).read_text(encoding="utf-8"))
+
+
+def example_request(lang):
+    return {"goal": GOAL[lang], "output": "tables/v1",
+            "constraints": {"max_age_h": 12, "max_items": 3, "read_only": True}}
+
+
+def demo(lang):
+    with tempfile.TemporaryDirectory() as folder:
+        local = Service(Path(folder) / "demo.sqlite", DEMO)
+        request = example_request(lang)
+        match = local.call("harness_resolve", request)
+        run = local.call("harness_run", {"bundle_ref": match["bundle_ref"],
+                                        "input": {"kpi": SAMPLE[lang]}})
+        if run["status"] != "completed":
+            return run
+        report = build(parse(request, lang), Path(folder) / "demo.zip")
+        return {"status": "completed", "profile": "synthetic", "kpi": SAMPLE[lang],
+                "decision": match["decision"], "bundle_ref": match["bundle_ref"],
+                "output": run["output"], "observed_calls": run["observed_calls"],
+                "changes_24h_to_12h": sample_diff()["changed_rows"],
+                "checks": f"{report['passed']}/{report['total']}",
+                "rejected_mutations": {k: v["caught_by"] for k, v in report["mutations"].items()}}
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    lang = select_language(argv)
+
+    def text(en, tr):
+        return tr if lang == "tr" else en
+
+    parser = parser_for(lang, __doc__, "Yerel Verbhelm komut satırı.", prog="verbhelm")
+    parser.add_argument("--version", action="version", version=__version__,
+                        help=text("Show version", "Sürümü göster"))
+    parser.add_argument("--demo", action="store_true",
+                        help=text("Grant catalog.read on synthetic data", "Sentetik katalog okumasına izin ver"))
+    parser.add_argument("--state", type=Path, default=Path(".verbhelm/jobs.sqlite"),
+                        help=text("Local demo job database", "Yerel iş veritabanı"))
+    commands = parser.add_subparsers(dest="command", required=True)
+    descriptions = {
+        "demo": text("Run the offline demo and mutation tests", "Yerel örneği ve hata testlerini çalıştır"),
+        "diff": text("Compare the 24h and 12h policies", "24 ve 12 saatlik kuralları karşılaştır"),
+        "mcp": text("Start the stdio MCP server", "MCP sunucusunu stdio ile başlat"),
+        "resolve": text("Match a goal to a bundle", "Tarife uygun paketi bul"),
+        "run": text("Run an approved bundle", "Onaylı paketi çalıştır"),
+        "status": text("Read a job or evidence", "İşi veya kanıtı görüntüle"),
+        "build": text("Export a portable archive", "Taşınabilir paket oluştur"),
+    }
+    for name, description in descriptions.items():
+        cmd = commands.add_parser(name, help=description, description=description, add_help=False,
+                                  allow_abbrev=False)
+        add_help(cmd, lang)
+        if name in ("demo", "diff", "mcp"):
+            continue
+        request_help = text("JSON file or - for stdin", "JSON dosyası veya standart girdi için -")
+        if name in ("resolve", "build"):
+            group = cmd.add_mutually_exclusive_group(required=True)
+            group.add_argument("request", nargs="?", help=request_help)
+            group.add_argument("--goal", help=text("Full catalog description", "Tam katalog tarifi"))
+        else:
+            cmd.add_argument("request", help=request_help)
+        if name == "build":
+            cmd.add_argument("-o", "--output", type=Path, required=True, help=text("ZIP file", "ZIP dosyası"))
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "demo":
+            response = demo(lang)
+        elif args.command == "diff":
+            response = sample_diff()
+        else:
+            if args.command in ("mcp", "run", "status") and args.demo:
+                args.state.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            service = Service(args.state, DEMO if args.demo else DENIED, lang=lang)
+            if args.command == "mcp":
+                serve(service)
+                return 0
+            body = {"goal": args.goal} if getattr(args, "goal", None) is not None else read_body(args.request)
+            if args.command == "build":
+                response = build(parse(body, lang), args.output)
+            else:
+                response = service.call("harness_" + args.command, body)
+    except RequestProblem as exc:
+        response = exc.response
+    except (OSError, ValueError, subprocess.SubprocessError, RecursionError) as exc:
+        response = {"status": "blocked", "reason": str(exc)}
+    print(json.dumps(response, ensure_ascii=False, indent=2, allow_nan=False))
+    return 2 if response.get("status") in ("blocked", "needs_input", "retryable") else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
