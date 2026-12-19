@@ -1,4 +1,4 @@
-"""Standalone entry point for an exported Verbhelm catalog bundle."""
+"""Standalone entry point for an exported Verbhelm bundle."""
 import hashlib
 import json
 import sys
@@ -9,12 +9,16 @@ def main():
     from tools.language import SAMPLE, parser_for, select_language
 
     lang = select_language(sys.argv[1:])
-    parser = parser_for(lang, __doc__, "Yerel Verbhelm katalog paketini çalıştır.")
-    parser.add_argument("--kpi", default=SAMPLE[lang], help="Gösterge" if lang == "tr" else "KPI name")
-    parser.add_argument("--tool", default="catalog.search")
-    parser.add_argument("--catalog", type=Path, help="Yerel sentetik JSON" if lang == "tr" else "Local synthetic JSON in fixture format")
-    args = parser.parse_args()
+    parser = parser_for(lang, __doc__, "Yerel Verbhelm paketini çalıştır.")
     root = Path(__file__).resolve().parent
+    refund = (root / "tools/refunds.py").is_file()
+    if refund:
+        parser.add_argument("--input", type=Path, help="İade girdisi (JSON)" if lang == "tr" else "Refund input JSON")
+    else:
+        parser.add_argument("--kpi", default=SAMPLE[lang], help="Gösterge" if lang == "tr" else "KPI name")
+        parser.add_argument("--tool", default="catalog.search")
+        parser.add_argument("--catalog", type=Path, help="Yerel sentetik JSON" if lang == "tr" else "Local synthetic JSON in fixture format")
+    args = parser.parse_args()
     try:
         lock = json.loads((root / "lock.json").read_text(encoding="utf-8"))
         for name, checksum in lock["files"].items():
@@ -23,6 +27,15 @@ def main():
                 raise ValueError("INCOMPLETE_BUNDLE")
             if hashlib.sha256(path.read_bytes()).hexdigest() != checksum:
                 raise ValueError("BUNDLE_CHANGED")
+        if refund:
+            from tools.refunds import Procedures, READ, SAMPLE as ticket, execute as run_refund
+            from tools.contract import loads
+            data = loads(args.input.read_text(encoding="utf-8")) if args.input else dict(ticket)
+            if isinstance(data, dict):
+                data.setdefault("lang", lang)
+            result = run_refund(data, Procedures(), {READ})
+            print(json.dumps(result, ensure_ascii=False))
+            return 2 if result["status"] == "blocked" else 0
         from tools.catalog import FIXTURE, ObservedCatalog, execute
         from tools.contract import SCOPE, Policy, loads
 

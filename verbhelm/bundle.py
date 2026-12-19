@@ -8,7 +8,9 @@ import zipfile
 from pathlib import Path
 
 from . import __version__
-from .request import APPROVED, OUTPUT, Request
+from .request import APPROVED, OUTPUT, Request, RefundRequest
+from .tools import refunds
+from .refund_checks import evaluate as refund_checks
 from .review import RULES, compare, evidence
 from .tools.contract import BINDING, INPUT_SCHEMA, SCOPE, TOOL
 from .tools.language import RULES_TR, SAMPLE
@@ -66,18 +68,19 @@ def definition(req: Request, checks):
 def run_checks(path):
     proc = subprocess.run(
         [sys.executable, "-B", "-E", "-s", "-S", "-m", "tests.test_acceptance"],
-        cwd=path, capture_output=True, timeout=15, check=True,
+        cwd=path, capture_output=True, timeout=8, check=True,
+        env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
     )
     return json.loads(proc.stdout)
 
 
-def mutation_report(path, expected):
-    target = path / "tools" / "catalog.py"
+def mutation_report(path, expected, target_name="catalog.py", mutations=MUTATIONS):
+    target = path / "tools" / target_name
     original = target.read_text(encoding="utf-8")
     if run_checks(path) != expected or not all(test["passed"] for test in expected):
         raise ValueError("ACCEPTANCE_MISMATCH")
     report = {}
-    for rule, (old, new) in MUTATIONS.items():
+    for rule, (old, new) in mutations.items():
         if original.count(old) != 1:
             raise ValueError("MUTATION_ANCHOR_MISSING: " + rule)
         try:
@@ -93,6 +96,10 @@ def mutation_report(path, expected):
 
 
 def build(req: Request, destination: Path, binding=BINDING):
+    if isinstance(req, RefundRequest):
+        return build_refund(req, destination)
+    if not req.approved and req.mode == "reuse_only":
+        raise ValueError("NO_MATCH")
     check_target(binding)
     checks = evidence(req.policy)
     doc = definition(req, checks["cases"])
@@ -128,14 +135,20 @@ def build(req: Request, destination: Path, binding=BINDING):
         "This offline example grants no access to external systems.\n"
     ).encode()
 
+    return finish(req, destination, files, checks, binding, "catalog.py", MUTATIONS)
+
+
+def finish(req, destination, files, checks, binding, target_name, mutations):
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder)
         for name, data in files.items():
             target = path / name
             target.parent.mkdir(exist_ok=True)
             target.write_bytes(data)
-        checks["mutations"] = mutation_report(path, checks["cases"])
+        checks["mutations"] = mutation_report(path, checks["cases"], target_name, mutations)
     files["evidence/verification.json"] = encoded(checks)
+    for name in ("LICENSE", "NOTICE"):
+        files[name] = (ROOT / name).read_bytes()
     files["lock.json"] = encoded({
         "compiler": __version__, "python": ">=3.9", "dependencies": [], "tool": binding,
         "model": None, "files": {k: hashlib.sha256(v).hexdigest() for k, v in files.items()},
@@ -151,3 +164,39 @@ def build(req: Request, destination: Path, binding=BINDING):
             "sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
             "passed": checks["passed"], "total": checks["total"],
             "mutations": checks["mutations"]}
+
+
+def build_refund(req, destination):
+    cases = refund_checks()
+    checks = {"cases": cases, "total": len(cases), "passed": sum(c["passed"] for c in cases)}
+    binding = {"tool": refunds.LOOKUP, "version": "1", "effect": "read", "scope": refunds.READ}
+    files = {name: (ROOT / name).read_bytes() for name in (
+        "runner.py", "tools/__init__.py", "tools/contract.py", "tools/language.py", "tools/refunds.py")}
+    files["tests/__init__.py"] = b""
+    files["tests/test_acceptance.py"] = (ROOT / "refund_checks.py").read_bytes()
+    files["fixtures/request.json"] = encoded(refunds.SAMPLE)
+    files["policy/access.json"] = encoded({"allow": [refunds.LOOKUP], "default": "deny",
+                                           "live_execution": False, "binding": binding})
+    files["schemas/input.json"] = encoded(refunds.INPUT)
+    files["schemas/output.json"] = encoded(refunds.SCHEMA)
+    files["harness.json"] = encoded({
+        "format": "verbhelm/0.1", "bundle_ref": req.reference, "goal": req.goal, "lang": req.lang,
+        "input": "schemas/input.json", "output": refunds.OUTPUT, "output_schema": "schemas/output.json",
+        "policy": "policy/access.json", "constraints": refunds.POLICY, "entrypoint": "runner.py",
+        "context": {"data": "synthetic", "retention": "none", "tenant": "local"},
+        "flow": {"kind": "deterministic", "max_calls": 1, "max_retries": 0, "model": None,
+                 "stop": ["draft", "blocked", "review", "needs_input"]},
+        "requirements": [{"id": rule, "title": title[req.lang == "tr"], "code": "tools/refunds.py:execute",
+                          "source": "profile:refund-draft/v1",
+                          "tests": [c["case_id"] for c in cases if c["requirement_id"] == rule]}
+                         for rule, title in refunds.RULES.items()]})
+    files["README.md"] = b"# Refund review\n\nRun with Python 3.9+\n\n    python3 runner.py --input fixtures/request.json\n    python3 -m unittest discover -s tests\n\nSynthetic procedures only. No delivery tool. [Turkish guide](README.tr.md)\n"
+    files["README.tr.md"] = "# İade incelemesi\n\n    python3 runner.py --lang tr\n\nSentetik prosedürler kullanılır. Gönderim kapalıdır.\n".encode()
+    files["SKILL.md"] = b"---\nname: refund-review\ndescription: Draft a sourced reply for a synthetic refund.\n---\n\nUse runner.py with a structured input. Stop on missing evidence. Do not send.\n"
+    mutations = {
+        "P1": ("tool != LOOKUP or READ not in scopes", "READ not in scopes"),
+        "P2": ('if data["sensitive"]:', 'if False:'),
+        "P3": ("item[1] <= day <= item[2]", "item[1] < day <= item[2]"),
+        "P4": ("not verified or source not in FRAGMENTS", "source not in FRAGMENTS"),
+    }
+    return finish(req, destination, files, checks, binding, "refunds.py", mutations)

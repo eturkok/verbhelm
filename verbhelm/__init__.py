@@ -1,3 +1,3 @@
-"""Verbhelm. A local, read-only catalog harness compiler."""
+"""Verbhelm compiles and verifies read-only agent harnesses."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

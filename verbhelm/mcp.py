@@ -3,6 +3,7 @@ import json
 import sys
 
 from . import __version__
+from .tools import refunds
 from .tools.contract import INPUT_SCHEMA, loads
 
 PROTOCOL = "2025-06-18"
@@ -11,26 +12,26 @@ TEXT = {"type": "string", "minLength": 1}
 TOOLS = [
     {
         "name": "harness_resolve",
-        "description": "Find a synthetic read-only KPI table harness. Use goal 'Suggest sourced tables for a KPI' with explicit constraints. No live execution.",
+        "description": "Find a read-only KPI or refund draft harness. Use goal 'Suggest sourced tables for a KPI' with explicit constraints. No live execution.",
         "inputSchema": {
             "type": "object", "additionalProperties": False, "required": ["goal"],
             "properties": {
                 "lang": {"enum": ["en", "tr"]},
-                "goal": {**TEXT, "maxLength": 500}, "output": {"const": "tables/v1"},
+                "goal": {**TEXT, "maxLength": 500}, "output": {"enum": ["tables/v1", refunds.OUTPUT]},
                 "constraints": {"type": "object", "additionalProperties": False, "properties": {
                     "max_age_h": {"type": "integer", "minimum": 1, "maximum": 168},
                     "max_items": {"type": "integer", "minimum": 1, "maximum": 3},
-                    "read_only": {"const": True}}},
+                    "read_only": {"const": True}, "send": {"const": False}}},
                 "available_ms": BUDGET, "mode": {"enum": ["reuse_only", "reuse_or_draft"]},
             },
         },
     },
     {
         "name": "harness_run",
-        "description": "Run an approved local catalog fixture for a KPI. Reuse request_key for retries.",
+        "description": "Run an approved catalog lookup or refund draft. Reuse request_key for retries.",
         "inputSchema": {
             "type": "object", "additionalProperties": False, "required": ["bundle_ref", "input"],
-            "properties": {"bundle_ref": TEXT, "input": INPUT_SCHEMA, "available_ms": BUDGET,
+            "properties": {"bundle_ref": TEXT, "input": {"oneOf": [INPUT_SCHEMA, refunds.INPUT]}, "available_ms": BUDGET,
                            "request_key": {**TEXT, "maxLength": 128}},
         },
     },
@@ -40,11 +41,21 @@ TOOLS = [
         "inputSchema": {
             "type": "object", "additionalProperties": False,
             "properties": {"job_id": TEXT, "evidence_ref": TEXT,
-                           "requirement_id": {"enum": ["R1", "R2", "R3", "R4"]}},
+                           "requirement_id": {"enum": ["R1", "R2", "R3", "R4", *refunds.RULES]}},
             "oneOf": [{"required": ["job_id"], "not": {"required": ["requirement_id"]}},
                       {"required": ["evidence_ref"], "not": {"required": ["job_id"]}}],
         },
     },
+    {"name": "harness_resume", "description": "Answer the one outstanding policy question.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["ticket", "answer"],
+                     "properties": {"ticket": TEXT, "answer": {"type": "object", "minProperties": 1,
+                     "maxProperties": 1, "additionalProperties": False, "properties": {
+                         "max_age_h": {"type": "integer", "minimum": 1, "maximum": 168},
+                         "max_items": {"type": "integer", "minimum": 1, "maximum": 3},
+                         "read_only": {"const": True}}}}}},
+    {"name": "harness_cancel", "description": "Close a waiting clarification. Completed jobs stay unchanged.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["ticket"],
+                     "properties": {"ticket": TEXT}}},
 ]
 
 
@@ -53,6 +64,8 @@ def error(code, message):
 
 
 TR_DESCRIPTIONS = {
+    "harness_resume": "Bekleyen kural sorusunu yanıtla.",
+    "harness_cancel": "Bekleyen soruyu iptal et. Tamamlanan işler korunur.",
     "harness_resolve": "KPI için kaynaklı tablo önerme paketini belirtilen kısıtlarla eşleştir.",
     "harness_run": "Onaylı yerel katalog örneğini çalıştır. Tekrar için aynı request_key değerini kullan.",
     "harness_status": "Kayıtlı işi veya kural kimliğine göre kabul testi sonuçlarını getir.",
