@@ -23,8 +23,12 @@ class LanguageTests(unittest.TestCase):
         tr = service.call("harness_resolve", {**body, "lang": "tr"})
         self.assertIn("Kaç saat", tr["question"])
         self.assertEqual(message["field"], tr["field"])
-        self.assertEqual(service.call("harness_resolve", {**body, "lang": "es"})["reason"],
-                         "UNSUPPORTED_LANGUAGE")
+        self.assertEqual(service.call("harness_resolve", {**body, "lang": "es"})["question"],
+                         message["question"])
+        self.assertEqual(service.call("harness_resolve", {**body, "lang": "tr-TR"})["question"],
+                         tr["question"])
+        self.assertEqual(service.call("harness_resolve", {**body, "lang": "en/../../"})["reason"],
+                         "INVALID_LANGUAGE_TAG")
         self.assertEqual(service.call("harness_resolve", body), message)
 
     def test_mcp_discovery(self):

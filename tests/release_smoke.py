@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import sys
+import shutil
 import tarfile
 import tempfile
 import zipfile
@@ -23,6 +24,7 @@ def verify(folder, version):
     assert config["version"] == version and config["lang"] == "en"
     packages = config["offline"]["packages"]
     assert len(packages) == 13
+    kit = {}
     for label, pkg in packages.items():
         raw = base64.b64decode(pkg["base64"], validate=True)
         assert hashlib.sha256(raw).hexdigest() == pkg["sha256"]
@@ -34,6 +36,20 @@ def verify(folder, version):
             z.extractall(tmp)
             out = json.loads(run("runner.py", cwd=tmp))
             assert out["status"] in {"OK", "draft"}
+            node = shutil.which("node")
+            if not node:
+                raise RuntimeError("Node.js is required to verify release artifacts")
+            def invoke(*args):
+                return json.loads(subprocess.check_output([node, "runner.mjs", *args], cwd=tmp, timeout=30))
+            assert invoke() == out
+            assert invoke("--verify") == {"status": "passed", "cases": 13 if label == "refund" else 19}
+            task = json.loads(z.read("contract.json"))
+            assert task["format"] == "verbhelm.contract/v1"
+            previews = (config["offline"]["refund"]["en"] if label == "refund"
+                        else config["offline"]["catalog"][label])
+            assert all(p["contract"] == task for p in previews)
+            kit[label] = {"contract": task, "fixtures": json.loads(z.read("fixtures/runtime.json")),
+                          "conformance": json.loads(z.read("conformance.json"))}
             checks = json.loads(run("-m", "tests.test_acceptance", cwd=tmp))
             assert all(c["passed"] for c in checks)
         if label in ("12-3", "refund"):
@@ -43,15 +59,29 @@ def verify(folder, version):
         assert wheel.testzip() is None
         metadata = wheel.read(f"verbhelm-{version}.dist-info/METADATA").decode()
         assert "License-Expression: Apache-2.0" in metadata
-        for name in ("LICENSE", "NOTICE", "studio.js", "studio.html", "studio.css", "verbhelm.png"):
+        for name in ("LICENSE", "NOTICE", "studio.js", "studio.html", "studio.css", "runner.mjs", "verbhelm.png"):
             assert wheel.read("verbhelm/" + name) == (Path("verbhelm") / name).read_bytes()
     with tarfile.open(folder / f"verbhelm-{version}.tar.gz") as source:
         names = [Path(item).relative_to("verbhelm-" + version).as_posix() for item in source.getnames()]
         assert {"LICENSE", "NOTICE", "README.tr.md", "evaluation/development.jsonl",
                 "examples/resolve.json", "tests/test_product.py"}.issubset(names)
         assert not any(".verbhelm/" in n or ".env" in n or n.endswith(".sqlite") for n in names)
+    # A data-only distribution for runtimes that want no executable sources.
+    portable = folder / f"verbhelm-contracts-{version}.zip"
+    with zipfile.ZipFile(portable, "w") as out:
+        for name in ("LICENSE", "NOTICE", "PORTABILITY.md"):
+            out.writestr(zipfile.ZipInfo(name), Path(name).read_bytes())
+        for label, data in sorted(kit.items()):
+            for key, value in data.items():
+                name = f"{label}/{key}.json"
+                out.writestr(zipfile.ZipInfo(name), json.dumps(value, sort_keys=True, ensure_ascii=False).encode())
+    with zipfile.ZipFile(portable) as archive:
+        assert archive.testzip() is None and len(archive.namelist()) == 42
+        for label, data in kit.items():
+            for key, value in data.items():
+                assert json.loads(archive.read(f"{label}/{key}.json")) == value
     artifacts = sorted(p for p in folder.iterdir() if p.name != "SHA256SUMS")
-    assert len(artifacts) == 5
+    assert len(artifacts) == 6
     sums = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in artifacts)
     (folder / "SHA256SUMS").write_text(sums, encoding="ascii")
     print(sums)

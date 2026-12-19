@@ -18,6 +18,18 @@ def check(page, tokens):
     page.locator("#token").press("Enter")
     expect(page.get_by_text("channel_sales", exact=True)).to_be_visible()
     click(page, "Describe a task")
+    page.locator("#prompt").fill("過去12時間以内に確認されたテーブル")
+    click(page, "Keep text as a note")
+    expect(page.locator(".task-note")).to_contain_text("過去12時間")
+    click(page, "JSON")
+    click(page, "Show contract")
+    expect(page.locator("main pre")).to_contain_text("verbhelm.contract/v1")
+    with page.expect_download() as payload:
+        click(page, "Download contract")
+    document = json.loads(payload.value.path().read_text())
+    assert document["intent"] == "catalog.search"
+    assert "過去12時間" not in str(document)
+    click(page, "Describe a task")
     page.locator("#prompt").fill("Suggest up to 2 sourced tables verified in the last 36 hours using only the catalog.")
     click(page, "Check locally")
     click(page, "Preview only")
