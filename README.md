@@ -1,6 +1,6 @@
 # Verbhelm
 
-**Describe the work. Ship the harness.** · [Türkçe başlangıç](README.tr.md)
+**Describe the work. Ship the harness.** · [Türkçe](README.tr.md)
 
 Verbhelm turns a constrained KPI lookup into an inspectable Python package. It first looks for an exact match in a local registry. A new combination of rules produces a draft. Each export carries its policy, executable tests and a report showing which tests caught four deliberately broken versions.
 
@@ -14,7 +14,7 @@ From this checkout, run the offline demo.
 python3 -m verbhelm demo
 ```
 
-The synthetic catalog supplies ranked candidates for *kanal bazında satış* (sales by channel). Reducing the age limit removes one table without adding any permissions.
+The synthetic catalog supplies ranked candidates for *sales by channel*. Reducing the age limit removes one table without adding any permissions.
 
 | Candidate | Age | catalog@1 · 24 h | catalog@2 · 12 h |
 | --- | ---: | --- | --- |
@@ -23,7 +23,11 @@ The synthetic catalog supplies ranked candidates for *kanal bazında satış* (s
 | credit_daily | 30 h | Excluded by R2 | Excluded by R2 |
 | no_source | 6 h | Missing source | Missing source |
 
-`python3 -m verbhelm diff` returns both outputs and row-level changes. The data is [a local fixture](verbhelm/fixtures/catalog.json). The lookup uses exact KPI keys and preserves the supplied ranking.
+`python3 -m verbhelm diff` returns both outputs and row-level changes. The data is [a local fixture](verbhelm/fixtures/catalog.json). The lookup uses exact KPI keys (with Turkish aliases for the two sample KPIs) and preserves the supplied ranking.
+
+## Language
+
+English is the default across the CLI, MCP server, examples and exported guides. To opt into Turkish, put `--lang tr` before the CLI command or pass `"lang": "tr"` in a resolve request. The example MCP client and standalone runner also accept `--lang tr`. The [Turkish guide](README.tr.md) includes translated inputs. Identifiers, status codes and JSON field names stay the same.
 
 ## Resolve and run
 
@@ -35,10 +39,10 @@ echo '{"evidence_ref":"ev:catalog@2","requirement_id":"R2"}' | python3 -m verbhe
 
 The [resolve request](examples/resolve.json) specifies the output contract, constraints and time budget. The [run request](examples/run.json) uses the returned reference. Both commands also accept JSON on stdin via `-`. Only the explicit `--demo` profile grants access to synthetic catalog reads. The self-contained demo, diff and offline builds use synthetic examples directly.
 
-Try a supported Turkish or English phrase.
+Try a supported English phrase.
 
 ```sh
-python3 -m verbhelm --demo resolve --goal 'Son 12 saatte doğrulanmış en fazla 3 tabloyu katalogdan kaynaklarıyla öner.'
+python3 -m verbhelm --demo resolve --goal 'Suggest up to 3 sourced tables verified in the last 12 hours using only the catalog.'
 python3 -m verbhelm --demo resolve --goal 'Suggest up to 3 sourced tables verified in the last 8 hours using only the catalog.'
 ```
 
