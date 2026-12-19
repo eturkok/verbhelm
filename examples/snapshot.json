@@ -1,0 +1,8 @@
+{
+  "version": "catalog.snapshot/v1",
+  "records": {
+    "sales by channel": [
+      {"table": "channel_sales", "source_id": "catalog-017", "verified_at": "2026-02-01T06:00:00Z"}
+    ]
+  }
+}
