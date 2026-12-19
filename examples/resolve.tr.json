@@ -1,0 +1,12 @@
+{
+  "goal": "KPI için kaynaklı tablo öner",
+  "output": "tables/v1",
+  "constraints": {
+    "max_age_h": 12,
+    "max_items": 3,
+    "read_only": true
+  },
+  "available_ms": 4000,
+  "mode": "reuse_or_draft",
+  "lang": "tr"
+}

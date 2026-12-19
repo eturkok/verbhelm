@@ -1,0 +1,8 @@
+{
+  "bundle_ref": "catalog@2",
+  "input": {
+    "kpi": "kanal bazında satış"
+  },
+  "available_ms": 4000,
+  "request_key": "sales-by-channel-01-tr"
+}
