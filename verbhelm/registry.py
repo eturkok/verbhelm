@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import __version__
 from .bundle import FILES, ROOT, build
-from .request import Request, parse
+from .request import CATALOG, Request, parse
 from .tools.contract import label
 
 
@@ -19,7 +19,7 @@ def digest(body):
 
 def runtime():
     return digest([__version__, *[hashlib.sha256((ROOT / source).read_bytes()).hexdigest()
-                                 for source in sorted(FILES.values())]])
+                                 for source in sorted([*FILES.values(), "runner.mjs", "portable.py"])]])
 
 
 def record(db, user, action, outcome, ref=None):
@@ -64,7 +64,9 @@ class Registry:
         req = parse(body)
         if not isinstance(req, Request) or req.approved:
             raise ValueError("ALREADY_REGISTERED")
-        info, _ = compile_verified(req)
+        # Normalize to the machine policy before review. Never retain task prose.
+        body = {"intent": CATALOG, "constraints": req.policy.document()}
+        info, _ = compile_verified(parse(body))
         checksum = info["sha256"]
         ref = "catalog@" + checksum[:24]
         with self.store.transaction(self.user.tenant) as db:

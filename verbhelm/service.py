@@ -8,8 +8,10 @@ from typing import FrozenSet
 
 from .bundle import check_target, definition
 from .refund_checks import evaluate as refund_checks
+from .portable import contract
+from .tools.language import display_language
 from .registry import Registry, digest, record
-from .request import APPROVED, RefundRequest, RequestProblem, parse
+from .request import APPROVED, RefundRequest, RequestProblem, parse, targets_refund
 from .review import RULES, evidence
 from .storage import Store, Unavailable
 from .tools import refunds
@@ -41,7 +43,7 @@ def permission(ref):
 class Service:
     def __init__(self, database, principal=DENIED, binding=BINDING, catalog_factory=None, lang="en",
                  source="synthetic", snapshot_loader=None):
-        self.lang = lang
+        self.lang = display_language(lang)
         self.database = database
         self.store = database if isinstance(database, Store) else Store(database)
         self.principal = principal
@@ -64,8 +66,7 @@ class Service:
         if operation not in OPERATIONS or not isinstance(body, dict):
             return blocked("INVALID_REQUEST")
         ref = body.get("bundle_ref")
-        if operation == "harness_resolve" and (body.get("output") == refunds.OUTPUT or
-                                               body.get("goal") in refunds.GOALS.values()):
+        if operation == "harness_resolve" and targets_refund(body):
             ref = refunds.REF
         if operation == "harness_status" and body.get("evidence_ref") == "ev:" + refunds.REF:
             ref = refunds.REF
@@ -111,7 +112,7 @@ class Service:
             if policy == req.policy:
                 ref = active
         profile = "snapshot" if not refund and (self.snapshot_loader or self.source != "synthetic") else "synthetic"
-        result = {"bundle_ref": ref, "required_scopes": [permission(ref)], "flow": "deterministic",
+        result = {"bundle_ref": ref, "contract": contract(req), "required_scopes": [permission(ref)], "flow": "deterministic",
                   "constraints": refunds.POLICY if refund else req.policy.document(), "profile": profile,
                   "input_schema": "refund-ticket/v1" if refund else "catalog-query/v1"}
         if ref.startswith("draft:"):
@@ -124,8 +125,8 @@ class Service:
                 "next_action": "harness_run", "evidence_ref": "ev:" + ref}
 
     def _pause(self, body, answer):
-        # Only the fixed shorthand goal can reach this point. No free-form prompt is persisted.
         saved = {**body, "lang": body.get("lang", self.lang)}
+        saved.pop("description", None)
         now = int(time.time())
         expires = now + 300
         with self.store.transaction(self.owner[0]) as db:

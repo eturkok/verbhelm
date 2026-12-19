@@ -1,10 +1,21 @@
-"""A small, closed grammar. No unconstrained language or code generation."""
+"""Locale-independent task IDs and a backwards-compatible shorthand grammar."""
 import re
 from dataclasses import dataclass
 
 from .tools import refunds
 from .tools.contract import Policy, bounded, label
-from .tools.language import GOAL, LANGUAGES, QUESTIONS
+from .tools.language import GOAL, QUESTIONS, display_language
+
+CATALOG = "catalog.search"
+REFUND = "refund.draft"
+INTENTS = (CATALOG, REFUND)
+CATALOG_FIELDS = ("max_age_h", "max_items", "read_only")
+
+
+def targets_refund(body):
+    return (body.get("intent") == REFUND or body.get("output") == refunds.OUTPUT
+            or body.get("goal") in refunds.GOALS.values())
+
 
 APPROVED = {"catalog@1": Policy(24, 3), "catalog@2": Policy(12, 3)}
 OUTPUT = "tables/v1"
@@ -57,27 +68,42 @@ class RefundRequest:
 
 
 def parse(body, lang="en"):
-    if not isinstance(body, dict) or body.keys() - {"goal", "output", "constraints", "lang",
+    if not isinstance(body, dict) or body.keys() - {"intent", "description", "goal", "output", "constraints", "lang",
                                                    "available_ms", "mode"}:
         raise RequestProblem("INVALID_REQUEST")
-    lang = body.get("lang", lang)
-    if lang not in LANGUAGES:
-        raise RequestProblem("UNSUPPORTED_LANGUAGE")
+    try:
+        lang = display_language(body.get("lang", lang))
+    except ValueError as exc:
+        raise RequestProblem("INVALID_LANGUAGE_TAG") from exc
+    if "intent" in body:
+        if body["intent"] not in INTENTS:
+            raise RequestProblem("UNSUPPORTED_INTENT")
+        if "goal" in body:
+            raise RequestProblem("AMBIGUOUS_INTENT")
+        # A localized description is never used as policy, code or a prompt.
+        note = body.get("description", "")
+        if (not isinstance(note, str) or len(note) > 1600 or "\x00" in note
+                or any(0xD800 <= ord(ch) <= 0xDFFF for ch in note)):
+            raise RequestProblem("INVALID_DESCRIPTION")
+        goal = body["intent"]
+    else:
+        if "description" in body:
+            raise RequestProblem("INTENT_REQUIRED")
+        goal = body.get("goal")
     budget = body.get("available_ms", 4000)
     if not bounded(budget, 1, 60000):
         raise RequestProblem("INVALID_BUDGET")
     mode = body.get("mode", "reuse_or_draft")
     if mode not in ("reuse_only", "reuse_or_draft"):
         raise RequestProblem("INVALID_MODE")
-    goal = body.get("goal")
     if not label(goal, 500):
         raise RequestProblem("INVALID_GOAL")
     normalized = " ".join(goal.replace("İ", "i").casefold().split())
     values = body.get("constraints", {})
-    if body.get("output") == refunds.OUTPUT or goal in refunds.GOALS.values():
-        if body.get("output", refunds.OUTPUT) != refunds.OUTPUT:
+    if targets_refund(body):
+        if body.get("intent", REFUND) != REFUND or body.get("output", refunds.OUTPUT) != refunds.OUTPUT:
             raise RequestProblem("UNSUPPORTED_OUTPUT")
-        if goal not in refunds.GOALS.values():
+        if "intent" not in body and goal not in refunds.GOALS.values():
             raise RequestProblem("UNSUPPORTED_GOAL")
         if not isinstance(values, dict) or values.keys() != refunds.POLICY.keys() or any(
                 values[key] is not flag for key, flag in refunds.POLICY.items()):
@@ -85,7 +111,7 @@ def parse(body, lang="en"):
         return RefundRequest(goal, budget, lang)
     if body.get("output", OUTPUT) != OUTPUT:
         raise RequestProblem("UNSUPPORTED_OUTPUT")
-    if not isinstance(values, dict) or values.keys() - QUESTIONS[lang].keys():
+    if not isinstance(values, dict) or values.keys() - set(CATALOG_FIELDS):
         raise RequestProblem("UNSUPPORTED_CONSTRAINT")
     if "read_only" in values and values["read_only"] is not True:
         raise RequestProblem("READ_ONLY_REQUIRED")
@@ -93,7 +119,7 @@ def parse(body, lang="en"):
         if key in values and not bounded(values[key], 1, high):
             raise RequestProblem("LIMIT_OUT_OF_RANGE", field=key)
     source = "constraints"
-    if normalized not in SHORT_GOALS:
+    if "intent" not in body and normalized not in SHORT_GOALS:
         for template in TEMPLATES:
             match = re.fullmatch(template, normalized)
             if match:
@@ -106,8 +132,9 @@ def parse(body, lang="en"):
             raise RequestProblem("CONFLICTING_RULES")
         values, source = derived, "goal"
 
-    for key, question in QUESTIONS[lang].items():
+    for key in CATALOG_FIELDS:
         if key not in values:
+            question = QUESTIONS[lang][key]
             details = {}
             if key == "max_age_h":
                 details["counterexample"] = {"table": "channel_sales", "age_h": 18,

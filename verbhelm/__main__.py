@@ -69,6 +69,7 @@ def main(argv=None):
         "resume": text("Answer a pending question", "Bekleyen soruyu yanıtla"),
         "cancel": text("Cancel a pending clarification", "Bekleyen soruyu iptal et"),
         "status": text("Read a job or evidence", "İşi veya kanıtı görüntüle"),
+        "contract": text("Print the portable JSON contract", "Taşınabilir JSON sözleşmesini yazdır"),
         "build": text("Export a portable archive", "Taşınabilir paket oluştur"),
     }
     for name, description in descriptions.items():
@@ -81,7 +82,7 @@ def main(argv=None):
         if name in ("demo", "diff", "mcp"):
             continue
         request_help = text("JSON file or - for stdin", "JSON dosyası veya standart girdi için -")
-        if name in ("resolve", "build"):
+        if name in ("resolve", "build", "contract"):
             group = cmd.add_mutually_exclusive_group(required=True)
             group.add_argument("request", nargs="?", help=request_help)
             group.add_argument("--goal", help=text("Full catalog description", "Tam katalog tarifi"))
@@ -111,7 +112,10 @@ def main(argv=None):
                 serve(service)
                 return 0
             body = {"goal": args.goal} if getattr(args, "goal", None) is not None else read_body(args.request)
-            if args.command == "build":
+            if args.command == "contract":
+                from .portable import contract
+                response = contract(parse(body, lang))
+            elif args.command == "build":
                 response = build(parse(body, lang), args.output)
             else:
                 response = service.call("harness_" + args.command, body)

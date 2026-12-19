@@ -79,3 +79,4 @@ dialog::backdrop{background:#0d1a375e;backdrop-filter:blur(3px)}dialog p{margin:
 .describe{margin-top:12px}#problem{color:var(--ink);font-weight:600;font-size:13px}
 dialog textarea{min-height:105px}dialog button.wide{justify-content:center}
 .license{margin-bottom:28px;font-size:12px;color:var(--muted)}.license summary{display:inline-block;cursor:pointer;padding:6px 0}.license pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.contract-actions{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:18px 22px 0}.task-note{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font-size:14px}

@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 
 from . import __version__
+from .portable import contract, fixtures, vectors
 from .request import APPROVED, OUTPUT, Request, RefundRequest
 from .tools import refunds
 from .refund_checks import evaluate as refund_checks
@@ -54,7 +55,7 @@ def definition(req: Request, checks):
         rules.append({"id": key, "title": title, "source": origin, "code": implementation,
                       "tests": [t["case_id"] for t in checks if t["requirement_id"] == key]})
     return {
-        "format": "verbhelm/0.1", "bundle_ref": req.reference, "goal": req.goal, "lang": req.lang,
+        "format": "verbhelm/0.2", "bundle_ref": req.reference, "goal": req.goal, "lang": req.lang,
         "constraints": req.policy.document(), "requirements": rules,
         "input": "schemas/input.json", "output": OUTPUT, "output_schema": "schemas/output.json",
         "entrypoint": "runner.py", "policy": "policy/access.json",
@@ -110,7 +111,7 @@ def build(req: Request, destination: Path, binding=BINDING):
     files["schemas/output.json"] = encoded(req.policy.output_schema())
     files["policy/access.json"] = encoded({
         "allow": [TOOL], "scope": SCOPE, "default": "deny", "binding": binding,
-        "target": "local-python", "live_execution": False, "publication": "disabled",
+        "target": "offline", "live_execution": False, "publication": "disabled",
     })
     files["evidence/diff.json"] = encoded(compare(APPROVED["catalog@1"], req.policy))
     files["README.md"] = (
@@ -139,6 +140,28 @@ def build(req: Request, destination: Path, binding=BINDING):
 
 
 def finish(req, destination, files, checks, binding, target_name, mutations):
+    files["contract.json"] = encoded(contract(req))
+    files["fixtures/runtime.json"] = encoded(fixtures(req))
+    files["conformance.json"] = encoded(vectors(req))
+    files["runner.mjs"] = (ROOT / "runner.mjs").read_bytes()
+    manifest = json.loads(files["harness.json"])
+    manifest.update(contract="contract.json", conformance="conformance.json",
+                    entrypoints={"node": "runner.mjs", "python": "runner.py"})
+    files["harness.json"] = encoded(manifest)
+    files["README.md"] += (
+        "\n## Other runtimes\n\nUse Node.js 20+ independently with `node runner.mjs`. "
+        "Run `node runner.mjs --verify` to check every conformance vector. "
+        "Both runners accept `--input -` for a UTF-8 JSON object on stdin. "
+        "To implement the workflow in another language, see contract.json, fixtures/runtime.json "
+        "and conformance.json. These files contain only data. Never treat them as authorization.\n"
+    ).encode()
+    files["README.tr.md"] += (
+        "\n## Diğer çalışma ortamları\n\nNode.js 20+ ile `node runner.mjs` çalıştır. "
+        "Uyumluluk testi için `node runner.mjs --verify` kullan. "
+        "Her iki çalıştırıcı da `--input -` ile standart girdiden UTF-8 JSON okur. "
+        "Diğer diller için contract.json, fixtures/runtime.json ve conformance.json dosyalarını kullan.\n"
+    ).encode()
+    files["SKILL.md"] += b"\nAlternatively run node runner.mjs --input - with the JSON input on stdin.\n"
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder)
         for name, data in files.items():
@@ -150,7 +173,7 @@ def finish(req, destination, files, checks, binding, target_name, mutations):
     for name in ("LICENSE", "NOTICE"):
         files[name] = (ROOT / name).read_bytes()
     files["lock.json"] = encoded({
-        "compiler": __version__, "python": ">=3.9", "dependencies": [], "tool": binding,
+        "compiler": __version__, "runtimes": {"python": ">=3.9", "node": ">=20"}, "dependencies": [], "tool": binding,
         "model": None, "files": {k: hashlib.sha256(v).hexdigest() for k, v in files.items()},
     })
     # Exclusive creation preserves an existing user-edited archive.
@@ -180,7 +203,7 @@ def build_refund(req, destination):
     files["schemas/input.json"] = encoded(refunds.INPUT)
     files["schemas/output.json"] = encoded(refunds.SCHEMA)
     files["harness.json"] = encoded({
-        "format": "verbhelm/0.1", "bundle_ref": req.reference, "goal": req.goal, "lang": req.lang,
+        "format": "verbhelm/0.2", "bundle_ref": req.reference, "goal": req.goal, "lang": req.lang,
         "input": "schemas/input.json", "output": refunds.OUTPUT, "output_schema": "schemas/output.json",
         "policy": "policy/access.json", "constraints": refunds.POLICY, "entrypoint": "runner.py",
         "context": {"data": "synthetic", "retention": "none", "tenant": "local"},
