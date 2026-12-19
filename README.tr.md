@@ -1,51 +1,86 @@
-# Verbhelm · Yerel başlangıç
+<p align="center">
+  <img src="verbhelm/verbhelm.png" width="128" height="128" alt="Verbhelm">
+</p>
+<h1 align="center">Verbhelm</h1>
+<p align="center"><strong>İşi tarif et. Hangi kararların değiştiğini gör. Test edilmiş Python kodunu indir.</strong></p>
+<p align="center"><a href="README.md">English</a> · <a href="OPERATIONS.md">İşletim kılavuzu (EN)</a> · <a href="BRAND.md">Logo</a></p>
 
-[English](README.md) · Python 3.9 ve üzeri · Harici bağımlılık yok
+[![Verbhelm CI](https://github.com/eturkok/verbhelm/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/eturkok/verbhelm/actions/workflows/test.yml) [![License](https://img.shields.io/badge/license-Apache_2.0-1745be)](LICENSE) [![Release](https://img.shields.io/github/v/release/eturkok/verbhelm?color=08795d)](https://github.com/eturkok/verbhelm/releases/latest) &nbsp; **0.2.0** · Çevrimdışı kullanım için Python 3.9+ · Pilot sürüm
 
-Verbhelm, belirli kalıplarla yazılmış bir iş tarifini alır ve önce kayıtlı katalog paketlerini kontrol eder. Kurallar eşleşirse mevcut sürümü kullanır. Farklı bir süre veya sonuç sınırı istenirse inceleme için taslak çıkarır.
+Verbhelm, bir ajanın hangi aracı çağırabileceğini, hangi kanıtları toplaması gerektiğini ve ne zaman duracağını tanımlayan Python paketi üretir. Kurallar onaylı bir sürümle bire bir eşleşirse paket yeniden kullanılır. Yeni bir katalog kuralı, başka bir kullanıcı onaylayana kadar taslak olarak kalır.
 
-Varsayılan dil İngilizcedir. Türkçe için komuttan önce `--lang tr` seçeneğini kullan. JSON alan adları, durum kodları ve izinler iki dilde de aynıdır.
+## Kurulumsuz dene
 
-## İlk deneme
+**[Stüdyo’yu indir](https://github.com/eturkok/verbhelm/releases/download/v0.2.0/Verbhelm-Studio-0.2.0.html)** · [Python paketi, kaynak ve ZIP dosyaları](https://github.com/eturkok/verbhelm/releases/tag/v0.2.0) · [Konteyner imajı](https://github.com/eturkok/verbhelm/pkgs/container/verbhelm)
 
-Proje klasöründe tek komut yeterli.
+Stüdyo’yu kaynaktan oluşturmak için aşağıdaki komutları çalıştır.
+
+```sh
+git clone https://github.com/eturkok/verbhelm.git
+cd verbhelm
+python3 -m verbhelm demo
+python3 -m verbhelm studio -o studio.html
+```
+
+**studio.html** dosyasını tarayıcıda aç ve **TR** seçeneğine bas. İngilizce varsayılan dildir. Doğrudan Türkçe açılan bir sürüm için `python3 -m verbhelm --lang tr studio -o studio-tr.html` komutunu kullan.
+
+**İşi tarif et** ekranında “Son 12 saatte doğrulanmış en fazla 3 tabloyu katalogdan kaynaklarıyla öner.” cümlesini dene. Süreyi 24 saate çıkardığında `channel_sales` yeniden listeye girer. Satıra tıklayarak gerekçeyi inceleyebilirsin.
+
+| Kanal bazında satış | Son doğrulama | 24 saat | 12 saat |
+| --- | ---: | --- | --- |
+| `sales_summary` | 3 saat | Dahil | Dahil |
+| `channel_sales` | 18 saat | Dahil | Eski |
+| `credit_daily` | 30 saat | Eski | Eski |
+| `no_source` | 6 saat | Kaynaksız | Kaynaksız |
+
+Çevrimdışı dosya, sentetik verilerle önceden hesaplanmış 12 katalog ayarı ve bir iade paketi içerir. **Kontroller** bölümünde katalog için 19, iade için 13 kabul testi ve her paket için dört kasıtlı hatanın sonuçları bulunur. **Paketi indir** düğmesi Python kodunu, izinleri, şemaları, testleri ve kanıtları içeren ZIP dosyasını verir.
+
+**İadeler** ekranında işlem tarihine uygun, doğrulanmış tek prosedür varsa yanıt taslağı oluşur. Çelişki ve hassas talepler uzman incelemesine yönlendirilir. Eksik bilgiler sorulur. Mesaj gönderimi, para transferi ve SQL çalıştırma kapalıdır.
+
+## PostgreSQL ile Stüdyo
+
+Python 3.12 ve Docker Compose ile yerel pilotu başlat. İlk komut 24 saat geçerli iki gizli erişim belirtecini yalnızca bir kez gösterir. Bu değerleri paylaşma veya kaynak koduna ekleme.
+
+```sh
+python3 -m verbhelm.bootstrap
+docker compose --env-file .verbhelm/compose.env up -d --build --wait
+```
+
+1. [Stüdyo’yu aç](http://127.0.0.1:8000), **TR** seç ve yazar belirteciyle bağlan. 36 saat ve 2 tablo seçerek taslağı kaydet.
+2. Oturumu kapat. İnceleyici belirteciyle bağlanarak **Paketler** altında kuralı ve dosya özetini incele. **Doğrula ve etkinleştir** paketi yeniden test eder.
+3. Kuralı açıp çalıştır. **Geçmiş** ekranından işlemleri izle. İkinci özel sürümü etkinleştirdikten sonra ilkine dönebilirsin.
+
+`docker compose --env-file .verbhelm/compose.env down` servisleri durdurur ve veritabanı diskini korur. Sonraki başlatmalar için üretilen ayar dosyasını sakla. Her kiracı için bir özel katalog kuralı etkin olabilir. Hazır kurallar kullanılabilir kalır.
+
+## CLI ve MCP
 
 ```sh
 python3 -m verbhelm --lang tr demo
-```
-
-“Kanal bazında satış” göstergesinde 24 saatlik sınırı 12 saate indirince 18 saatlik `channel_sales` elenir. Üç saatlik `sales_summary` kalır. Kaynağı olmayan kayıt iki sürümde de elenir. Demo aynı zamanda dört kuralı sırayla bozar ve her hatayı yakalayan testleri gösterir.
-
-## Kendi tarifini dene
-
-```sh
-python3 -m verbhelm --lang tr --demo resolve --goal 'Bir KPI için en fazla 3 tablo öner. Yalnızca katalog metadatasını kullan. Kaynak göster. Son 24 saatte doğrulanmış kayıt yoksa tahmin yapma.'
-python3 -m verbhelm --lang tr --demo resolve --goal 'Son 12 saatte doğrulanmış en fazla 3 tabloyu katalogdan kaynaklarıyla öner.'
+python3 -m verbhelm --lang tr --demo resolve examples/resolve.tr.json
 python3 -m verbhelm --lang tr --demo run examples/run.tr.json
-python3 -m verbhelm --lang tr diff
-```
-
-İlk tarif `catalog@1`, ikincisi `catalog@2` ile eşleşir. [JSON isteğinde](examples/resolve.tr.json) süreyi 8 saate indirirsen `draft` alırsın. Süreyi kaldırırsan `needs_input` ile tek soru ve iki yorumun etkilediği örnek kaydı görürsün. SQL istekleri araca ulaşmadan engellenir. Kaynaklı aday kalmadığında sonuç `NO_EVIDENCE` olur.
-
-## Taşınabilir paketi çalıştır
-
-```sh
-python3 -m verbhelm --lang tr build examples/resolve.tr.json -o catalog.zip
-python3 -m zipfile -e catalog.zip paket
-cd paket
+python3 -m verbhelm --lang tr --demo run examples/refund-run.json
+python3 examples/mcp_client.py --lang tr
+python3 -m verbhelm --lang tr build examples/resolve.tr.json -o katalog.zip
+python3 -m zipfile -e katalog.zip katalog
+cd katalog
 python3 runner.py --lang tr
 python3 -m unittest discover -s tests -v
 ```
 
-Pakette çalışma kodu, girdi ve çıktı şemaları, erişim kuralları, örnek veriler, testler, dosya özetleri ve davranış farkı bulunur. Var olan bir arşivin üzerine yazılmaz. Kendi sentetik örneğini [katalog biçiminde](verbhelm/fixtures/catalog.json) oluşturup ayrı bir dosya olarak `python3 runner.py --lang tr --catalog ornek.json --kpi 'sipariş adedi'` ile deneyebilirsin.
+`python3 -m verbhelm --lang tr --demo mcp` komutu yerel stdio sunucusunu başlatır. `harness_resolve` kuralı eşler, eksik bilgide beş dakikalık soru açar. `harness_resume` ile yanıtlayabilir veya `harness_cancel` ile kapatabilirsin. `harness_run` onaylı paketi çalıştırır. `harness_status` iş sonucunu veya kuralın test kanıtlarını getirir. Yeni bir gözlem için yeni `request_key` kullan.
 
-## Ajanla dene
+## Doğrula
 
-Proje kökünde `python3 examples/mcp_client.py --lang tr` çalıştır. İstemci stdio sunucusunu başlatır, araçları keşfeder ve uygun sürümü iki çağrıda bulup çalıştırır. Aynı istek anahtarıyla tekrar denediğinde kayıtlı iş döner. Örnek sonuçlar projedeki yerel SQLite dosyasında kalır.
+Proje kök dizininde çalıştır.
 
 ```sh
 python3 -m unittest discover -v
 python3 -m evaluation.check
+python3 examples/mcp_client.py
 ```
 
-Bu sürüm, sıralanmış sentetik kayıtları bilinen Türkçe ve İngilizce kalıplarla süzer. Serbest metin modeli, gerçek katalog bağlantısı, kurumsal kimlik, görsel editör ve canlı yazma kapsam dışındadır. Operasyon görevleri henüz çalıştırılmaz. Bağımsız saklı testler sağlanıncaya kadar pilot başarısı ölçülmüş sayılmaz.
+Geliştirme kümesinde 10 katalog ve 10 iade görevi bulunur. Haricî gizli küme yalnızca veri ayrımı için kontrol edilir. Üretim başarısı ölçülmedi. Varsayılan katalog ve iade prosedürleri sentetiktir. Sunucuda gerçek katalog için salt okunur bir veri dosyası tanımlanabilir. İsteğe bağlı model yalnızca incelemeye sunulacak kural önerir.
+
+## Lisans
+
+Verbhelm [Apache 2.0](LICENSE) lisansıyla dağıtılır. [Bildirimler](NOTICE) · [Sürüm notları](CHANGELOG.md)
