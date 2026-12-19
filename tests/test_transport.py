@@ -55,7 +55,7 @@ class TransportTests(unittest.TestCase):
                             "protocolVersion": "2025-06-18"})
         self.assertEqual(send("tools/list")["error"]["code"], -32002)
         self.assertIsNone(send("notifications/initialized", notify=True))
-        self.assertEqual(len(send("tools/list")["result"]["tools"]), 3)
+        self.assertEqual(len(send("tools/list")["result"]["tools"]), 5)
         self.assertEqual(send("tools/call", {"name": "sql"})["error"]["code"], -32602)
         result = send("tools/call", {"name": "harness_run", "arguments": {"scopes": ["*"]}})
         self.assertTrue(result["result"]["isError"])

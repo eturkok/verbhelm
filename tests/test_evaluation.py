@@ -9,7 +9,7 @@ from evaluation.check import BASE, check, read_set, verify_split
 class EvaluationTests(unittest.TestCase):
     def test_development(self):
         self.assertEqual(check(), {"development": 20, "catalog_passed": 10, "failed_ids": [],
-                                   "operations_pending": 10, "holdout": "not_supplied"})
+                                   "operations_passed": 10, "holdout": "not_supplied"})
 
     def test_reject_copy_with_new_id(self):
         dev = read_set(BASE / "development.jsonl", 20)
