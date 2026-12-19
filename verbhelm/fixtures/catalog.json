@@ -1,0 +1,15 @@
+{
+  "sales by channel": [
+    {"table": "sales_summary", "age_h": 3, "source_id": "cat-101"},
+    {"table": "channel_sales", "age_h": 18, "source_id": "cat-102"},
+    {"table": "credit_daily", "age_h": 30, "source_id": "cat-103"},
+    {"table": "no_source", "age_h": 6, "source_id": null}
+  ],
+  "order count": [
+    {"table": "orders_daily", "age_h": 2, "source_id": "cat-201"},
+    {"table": "orders_daily", "age_h": 1, "source_id": "cat-202"},
+    {"table": "order_lines", "age_h": 0, "source_id": "cat-203"},
+    {"table": "order_summary", "age_h": 12, "source_id": "cat-204"},
+    {"table": "store_orders", "age_h": 4, "source_id": "cat-205"}
+  ]
+}
