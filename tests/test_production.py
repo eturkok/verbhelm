@@ -283,3 +283,37 @@ class Product(unittest.TestCase):
         self.assertEqual(self.call("verify", agent=target)["plan"], first["plan"])
         with patch.dict(os.environ, VERBHELM_DENY_EFFECTS="read"):
             self.assertEqual(self.call("start", agent=target, available=[])["reason"], "EFFECT_DENIED")
+
+    def test_build_is_scoped_and_portable(self):
+        path = self.root / "inputs/data.csv"
+        args = dict(goal="Eksik hücreleri belirle", source="inputs/data.csv", available=[], agent="quality")
+        self.assertEqual(self.call("build", **args)["reason"], "SOURCE_MISSING")
+        self.assertFalse((self.root/".agents/skills/quality").exists())
+        path.parent.mkdir()
+        path.write_text("label,count\nabc,\n")
+        packages = []
+        for host in ("codex", "antigravity", "vscode", "copilot", "claude", "generic"):
+            self.factory = Factory(self.root, host)
+            built = self.call("build", **args)
+            self.assertEqual(built["status"], "built", built)
+            self.assertEqual(built["tests"]["failures"], [])
+            packages.append(built["sha256"])
+        self.assertEqual(len(set(packages)), 1)
+
+    def test_profile_cannot_stand_in_for_host_or_judge(self):
+        self.install()
+        self.assertEqual(self.call("execute", agent=self.d["agent"], engine="profile")["reason"],
+                         "PROFILE_UNSUPPORTED")
+        self.assertEqual(self.call("execute", agent=self.d["agent"], engine="profile",
+                                   judge=True)["reason"], "PROFILE_NO_JUDGE")
+
+    def test_generated_profile_capacity_and_malformed_inputs(self):
+        from verbhelm.adapters import transform
+        for kind,value,expected in (("csv","a,a\n1,2\n","INVALID_COLUMNS"),
+                                    ("csv","a,b\n1,2,3","ROW_WIDTH"),
+                                    ("headings","No headings","NO_HEADINGS"),
+                                    ("json",'{"id":1,"id":2}',"DUPLICATE_FIELD")):
+            with self.assertRaisesRegex(ValueError, expected):
+                transform(kind, value)
+        result = transform("headings", "# 版本\n摘要\n## 変更")
+        self.assertEqual([h["line"] for h in result["headings"]], [1, 3])

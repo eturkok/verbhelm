@@ -25,14 +25,14 @@ flowchart TD
     S3 --> S4
 ```
 
-The agent reads one file. It can assess changes and risks independently. It cannot complete the brief until both checks have receipts. The example host reads a real fixture and returns a cited draft. [Download the resulting skill](https://github.com/eturkok/verbhelm/releases/download/v0.4.0/verbhelm-release-brief-0.4.0.zip).
+The agent reads one file. It can assess changes and risks independently. It cannot complete the brief until both checks have receipts. The example host reads a real fixture and returns a cited draft. [Download the resulting skill](https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-release-brief-1.0.0.zip).
 
 ## Connect your assistant
 
 Install the CLI in an environment visible on your assistant's PATH. Use Python 3.11+ for all adapters. From a trusted project root, choose **one** host.
 
 ```sh
-python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v0.4.0/verbhelm-0.4.0-py3-none-any.whl
+python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-1.0.0-py3-none-any.whl
 verbhelm connect --host codex
 ```
 
@@ -48,6 +48,32 @@ Reload the workspace, review any trust prompt, then ask **“Use Verbhelm to bui
 | Another MCP or terminal host | `generic` | `.agents/skills` | Import `.verbhelm/generic/mcp.json` or use JSON over stdin |
 
 Antigravity can use the project skill through the CLI immediately. For MCP, merge the generated server entry into the client's configuration. Verbhelm never edits global settings. [Adapter details and troubleshooting](FACTORY.md#connections).
+
+## Build an agent in one call
+
+After installing the CLI, run this in a disposable project. No model or network is needed for this example.
+
+```sh
+mkdir -p inputs
+printf 'item,cost,stock\nA,11,2\nB,,5\nC,14,\n' > inputs/verbhelm-example.csv
+echo '{"agent":"inventory-quality","goal":"Profile missing values by column","source":"inputs/verbhelm-example.csv","available":[]}' | verbhelm factory build
+echo '{"agent":"inventory-quality","engine":"profile"}' | verbhelm factory execute
+```
+
+Expect one missing cost and one missing stock value. `factory_build` compiles, installs and tests the skill. The profile engine returns source metrics. For open-ended requests the host plans in natural language and runs the agent, or you can configure a model endpoint. [Download the inventory agent](https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-inventory-quality-1.0.0.zip) · [Runbook](RUNBOOK.md)
+
+## What ships in 1.0
+
+| Capability | What you get |
+| --- | --- |
+| Research and planning | Unicode queries, ranked candidates, optional embeddings, host reasoning or MCP sampling |
+| Generated tools | Scoped MCP readers, native project skills and dependency hashes |
+| Orchestration | Six workflow structures, bounded parallelism and per-role inputs |
+| Memory | Working notes, shared groups, semantic retrieval and five store adapters |
+| Quality | Generated positive and negative probes, regression cases, source receipts, optional model review and bounded retries |
+| Operations | Run metrics, feedback, staged updates, drift checks, recovery and rollback |
+
+A completed source-based run means the factory observed the registered input and the submitted evidence met its declared checks. A host-only claim returns `needs_review`. Use domain evaluations for factual correctness.
 
 ## What the assistant builds
 

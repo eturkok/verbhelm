@@ -113,7 +113,15 @@ ACTIONS = {
                 "notes follow the memory policy. Never submit secrets.",
                 "Adımın kanıtını ve kullanılan araçları ilet. Başarısız kontrolde adım açık kalır."),
 }
-GUIDE = ("Use factory_discover for a user's goal in any language. You are the planner. Inspect the workspace, "
+ACTIONS["build"] = (
+    obj(("source", "agent", "search", "inventory", "persist", "design"), goal=text(1600), agent=ID,
+        source=text(180), search=text(80), available=AVAILABLE, inventory=array(SPEC, 0, 100),
+        persist={"type":"boolean"}, design=DESIGN),
+    "Build a project agent end to end. Supply the request, currently callable names and optional source file. "
+    "If needs_design, follow the returned context and call again with your reviewed design. Returns the "
+    "verified package, acceptance score, roles, bindings and flow. Does not perform an external action.",
+    "İstekten proje ajanı üret, kur, doğrula ve akışını döndür. Gerekirse tasarımı tamamlayıp yeniden çağır.")
+GUIDE = ("Use factory_build to build and validate in one call. Use factory_discover for a user's goal in any language. You are the planner. Inspect the workspace, "
          "read relevant skills, check actual callable tools and consult authoritative sources. Weigh reuse, "
          "least privilege, memory and alternatives. Record concise evidence and decisions, never hidden reasoning "
          "or secrets. Call factory_plan, factory_install and factory_verify. Run a safe example when permitted. "

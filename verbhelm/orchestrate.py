@@ -100,6 +100,11 @@ def execute(factory, args):
         return run
     run_id = run["run"]
     outputs, observations, ledger = {}, {}, []
+    dependencies = {s["id"]: set(s["after"]) for s in design["steps"]}
+    for names in plan["levels"]:
+        for name in names:
+            for parent in tuple(dependencies[name]):
+                dependencies[name].update(dependencies[parent])
     budget = args.get("max_tokens", 8192)
     for level in plan["levels"]:
         ready = {s["id"]: s for s in run["ready"]}
@@ -119,10 +124,10 @@ def execute(factory, args):
                 proof = json.dumps({key: data[key] for key in ("source", "sha256", "result_sha256")})
                 return k, proof, 0, data, []
             if mode == "profile":
-                return k, profile(observations), 0, None, []
+                return k, profile({n: v for n, v in observations.items() if n in dependencies[k]}), 0, None, []
             context = {"goal": design["goal"], "step": step, "memory": run["memory"],
                        "parents": {p: outputs[p] for p in step["after"]},
-                       "sources": {p: v["result"] for p, v in observations.items()}}
+                       "sources": {p: v["result"] for p, v in observations.items() if p in dependencies[k]}}
             require(len(encode(context)) <= 65536, "CONTEXT_LIMIT")
             from .design import ACTIONS, validate
             from .factory import evidence_hash
@@ -134,12 +139,14 @@ def execute(factory, args):
                     consumed += tokens if tokens is not None else allowance
                     if step["evidence"] == "text" and observations:
                         substantive = evidence
-                        for ref in observations.values():
+                        for src, ref in observations.items():
+                            if src not in dependencies[k]:
+                                continue
                             substantive = substantive.replace(ref["source"], "")
                         require(bool(substantive.strip()) and substantive.strip().lower() not in
                                 ("text", "ok", "done", "evidence"), "INCOMPLETE_ANSWER")
-                        refs = [f"{v['source']} (SHA-256 {v['sha256']})" for v in observations.values()
-                                if v["source"] in step.get("contains", []) and v["source"] not in evidence]
+                        refs = [f"{v['source']} (SHA-256 {v['sha256']})" for src, v in observations.items()
+                                if src in dependencies[k] and v["source"] in step.get("contains", []) and v["source"] not in evidence]
                         if refs:
                             evidence += "\n\n" + "\n".join(refs)
                     validate(evidence, ACTIONS["advance"][0]["properties"]["evidence"])

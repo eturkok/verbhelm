@@ -1,26 +1,32 @@
-# Verbhelm 0.4.0
+# Verbhelm 1.0.0
 
-**Build a reusable agent from a conversation in your coding assistant.**
+**Build and check reusable project agents from a coding assistant.**
 
-- Connect Codex, Claude Code, GitHub Copilot CLI, VS Code with Copilot or Antigravity. Other clients can use MCP stdio, project skills or JSON over stdin.
-- Inspect local skills and server names. Opt into public MCP and skill catalog searches. Review and register HTTPS server endpoints without embedding secrets.
-- Compile a task-specific plan with dependencies, memory, references, acceptance checks and approval steps. Install it as a native project skill with a Mermaid flow and deterministic ZIP.
-- Resume work after a restart, verify receipts and file integrity, and transfer reviewed skills between workspaces.
-- Keep the earlier portable contract examples, service and optional Studio available independently.
+This release brings the seven engineering milestones since 0.4.0 together in one distribution.
 
-## Get started
+- Research local skills and public catalogs using Unicode search. Map compatible tools across hosts. Plan via the host, MCP sampling or an operator-selected model.
+- Compile workspace-scoped skills and read-only MCP tools. Verify the bytes of observed inputs before accepting evidence.
+- Retrieve bounded context with SQLite, Redis, PostgreSQL, pgvector or Milvus. Shared groups require an operator grant.
+- Select one of six workflow structures. Execute independent branches with a bounded worker pool and pass only ancestor evidence to each role.
+- Run generated acceptance probes, add regression cases and request a model judgment. Revise rejected answers within a fixed retry budget.
+- Inspect completion, latency, cost and feedback. Stage revisions, check dependencies, promote, restore or roll back by digest.
+- Exercise the installed wheel with Python, Node.js and the MCP Python SDK. CI verifies five memory backends and deterministic sample exports.
+
+## Start here
 
 ```sh
-python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v0.4.0/verbhelm-0.4.0-py3-none-any.whl
+python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-1.0.0-py3-none-any.whl
 verbhelm connect --host codex
 ```
 
-Reload your coding assistant and ask it to use Verbhelm. The host provides the model and performs tool calls. Review trust settings and permissions. Antigravity and generic clients receive an importable MCP configuration. Registry lookup is opt-in.
+Reload your assistant and ask it to use Verbhelm to build an agent. Substitute `claude`, `copilot`, `vscode`, `antigravity` or `generic` for the host.
 
-## Release files
+## Upgrade and evidence
 
-The wheel and source distribution include the factory. `verbhelm-release-brief-0.4.0.zip` is a generated skill tested through stdio. The contract kit, two runnable example bundles and standalone Studio remain for compatibility. Use `sha256sum -c SHA256SUMS` or `shasum -a 256 -c SHA256SUMS` to verify all seven files. Verify GitHub provenance with `gh attestation verify FILE --repo eturkok/verbhelm`.
+Existing unmodified 0.4 bootstrap skills can be upgraded by rerunning the original connection command. Finish active runs first. Back up your project and local state. Version 1.0 requires a real observation for source-bound steps. Workflows supported only by host declarations return `needs_review`. Rebuild older designs with a source adapter to obtain a verified source receipt. A passing contract suite is not evidence of model accuracy in a new domain.
 
-The multi-platform container is `ghcr.io/eturkok/verbhelm:0.4.0`. Its default command still serves the optional HTTP stack. Install the wheel for local coding assistants.
+## Downloads
 
-[Factory guide](https://github.com/eturkok/verbhelm/blob/v0.4.0/FACTORY.md) · [Türkçe](https://github.com/eturkok/verbhelm/blob/v0.4.0/README.tr.md) · [Previous release](https://github.com/eturkok/verbhelm/releases/tag/v0.3.0) · [Apache 2.0](https://github.com/eturkok/verbhelm/blob/v0.4.0/LICENSE)
+The wheel, source archive, two generated project agents, portable contracts, two standalone example bundles and the compatibility Studio page have checksums in `SHA256SUMS`. Use `shasum -a 256 -c SHA256SUMS` and `gh attestation verify FILE --repo eturkok/verbhelm`. The container is `ghcr.io/eturkok/verbhelm:1.0.0` for Linux amd64 and arm64.
+
+[Quick start](https://github.com/eturkok/verbhelm/blob/v1.0.0/README.md) · [Factory guide](https://github.com/eturkok/verbhelm/blob/v1.0.0/FACTORY.md) · [Türkçe](https://github.com/eturkok/verbhelm/blob/v1.0.0/README.tr.md) · [Apache 2.0](https://github.com/eturkok/verbhelm/blob/v1.0.0/LICENSE)

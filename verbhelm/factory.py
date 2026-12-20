@@ -107,6 +107,8 @@ class Factory:
         try:
             require(name.startswith("factory_") and action in ACTIONS, "UNKNOWN_ACTION")
             validate(args, ACTIONS[action][0])
+            if action == "build":
+                return self.build(args)
             if action == "improve":
                 return operations.improve(self, args)
             if action == "execute":
@@ -150,6 +152,31 @@ class Factory:
             return {"status": "blocked", "reason": "WORKSPACE_IO_OR_DEPTH_ERROR"}
         except ValueError as e:
             return {"status": "blocked", "reason": str(e) if str(e).split(":")[0].isupper() else "INVALID_DATA"}
+
+    def build(self, args):
+        if "design" in args:
+            proposal = args["design"]
+            require(proposal["goal"] == args["goal"] and args.get("agent", proposal["agent"]) == proposal["agent"],
+                    "GOAL_OR_AGENT_CHANGED")
+            require(proposal["memory"]["mode"] != "project" or args.get("persist"), "MEMORY_CONSENT_REQUIRED")
+            plan = self.call("factory_plan", {"design": proposal, "available": args["available"],
+                                              "inventory": args.get("inventory", [])})
+        else:
+            plan = self.call("factory_create", args)
+        if plan["status"] != "planned":
+            return plan
+        with self.ws.lock():
+            frozen = read_plan(self.ws, f".verbhelm/plans/{plan['plan']}.json", plan["plan"])
+            operations.preflight(self.ws, frozen, args)
+            installed = self.dispatch("install", {"plan": plan["plan"]})
+            agent = installed["agent"]
+            report = verify(self.ws, agent)[1]
+            checks = self.dispatch("evaluate", {"agent": agent})
+            require(checks["status"] == "passed", "ACCEPTANCE_FAILED")
+            return dict(report, status="built", architecture=plan["architecture"], tests=checks,
+                        memory=plan["memory_route"], research=frozen["design"]["research"],
+                        bindings=resolve(frozen["design"], args["available"], args.get("inventory", [])),
+                        scope="installed and contract-tested", next="Run a representative task and review outcomes.")
 
     def dispatch(self, action, args):
         ws = self.ws

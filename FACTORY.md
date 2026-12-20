@@ -19,10 +19,20 @@ Installation preserves other strict JSON keys and appends a checked TOML section
 
 ## From a brief to an installed agent
 
-A capable host can use the project skill or follow MCP initialization instructions. The factory has seven tools. The same actions work in any terminal with `verbhelm factory ACTION --host HOST` and a JSON object on stdin. `verbhelm factory schema` prints their input schemas. The server fixes the workspace and adapter at startup.
+A capable host can use the project skill or follow MCP initialization instructions. The factory has 17 tools. See the [runtime and upgrade guide](RUNBOOK.md). The same actions work in any terminal with `verbhelm factory ACTION --host HOST` and a JSON object on stdin. `verbhelm factory schema` prints their input schemas. The server fixes the workspace and adapter at startup.
 
 | MCP tool | Inputs | Result |
 | --- | --- | --- |
+| `factory_build` | Goal, available tools and optional source or reviewed design | Compilation, preflight, installation, tests and diagram |
+| `factory_create` | Goal, available tools, optional source or search | Plan via sampling, a configured model, source adapter or host |
+| `factory_invoke` | Run and step | Observed source and digest |
+| `factory_execute` | Agent, engine, optional budget and judge | Execution or handoff for approval or host tools |
+| `factory_evaluate` | Agent, optional regression cases | Adapter and evidence checks |
+| `factory_health` | Agent and optional availability | Source and dependency preflight |
+| `factory_recall` | Agent and query | Relevant permitted notes |
+| `factory_feedback` | Run, rating and optional suggestion | Review |
+| `factory_metrics` | Agent | Run metrics and feedback |
+| `factory_improve` | Agent and available tools | Inactive revision or design handoff |
 | `factory_discover` | `goal` and optional public `search` keyword | Project skill paths and hashes, configured server names, unavailable sources and research guidance |
 | `factory_plan` | `design` and `available` | Immutable plan ID, levels, gates, tool bindings and Mermaid |
 | `factory_install` | `plan` | Native project skill, its diagram and a ZIP with SHA-256 |
@@ -31,7 +41,7 @@ A capable host can use the project skill or follow MCP initialization instructio
 | `factory_status` | `run` | Resume after restart, including proof receipts |
 | `factory_advance` | `run`, `step`, `evidence`, `passed`, `used` and optional `note` | Receipt or a blocked check, then the next ready steps |
 
-With no model present the CLI accepts a resolved design. Use the host's reasoning for free text. This keeps provider credentials and sensitive source material in the host. A client can implement the same protocol in any language. Stdio supports the [initialize handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) and [per-request discovery](https://modelcontextprotocol.io/specification/2026-07-28/server/discover). Send one JSON-RPC object per line, at most 256 KiB for factory traffic.
+Without a model the CLI accepts a resolved design or generates a source-specific review from an authorized file. Use the host's reasoning for free text. This keeps provider credentials and sensitive source material in the host. A client can implement the same protocol in any language. Stdio supports the [initialize handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) and [per-request discovery](https://modelcontextprotocol.io/specification/2026-07-28/server/discover). Send one JSON-RPC object per line, at most 256 KiB for factory traffic.
 
 ### Research and tool selection
 
@@ -65,9 +75,9 @@ The host supplies tool availability, effect labels, actual calls and semantic ve
 
 ### Memory, storage and portability
 
-- `none` rejects notes. `run` retains notes only through completion. `project` carries up to 12 distinct notes of at most 500 characters across completed runs of the same plan. Use project memory only with consent. `verbhelm forget AGENT --host HOST` clears the shared notes for the installed plan.
+- `none` rejects notes. `run` retains notes only through completion. `project` carries 12 distinct notes by default of at most 500 characters across completed runs of the same plan. Use project memory only with consent. `verbhelm forget AGENT --host HOST` clears the shared notes for the installed plan.
 - Plans, runs, shared notes and ZIPs live in `.verbhelm/`. Run receipts store hashes and tool names. Incomplete runs retain permitted notes until completion or removal. Designs, research and explicitly saved notes are plaintext. Exclude local state from version control and back it up according to your retention policy.
-- Changes are serialized for cooperating factory processes on a local filesystem. Reinstalling identical content is safe. Use a new agent ID for revisions or move a reviewed older skill aside. A stale run cannot silently continue against a different plan.
+- Changes are serialized for cooperating factory processes on a local filesystem. Reinstalling identical content is safe. Use staged revisions and guarded activation as described in the [runbook](RUNBOOK.md). A stale run cannot silently continue against a different plan.
 - Transfer the ZIP and its digest independently. Inspect all instructions and dependencies before import. Run `verbhelm import-skill reviewed.zip --sha256 DIGEST --host claude`. The importer regenerates the contents from validated JSON and compares the entire archive. It never extracts archive paths. Matching bytes establish integrity, not publisher identity. Runtime tools are checked again at start.
 
 ## Engineering checks

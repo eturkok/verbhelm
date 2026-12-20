@@ -28,6 +28,8 @@ jobs:
       - run: python -m verbhelm demo
       - run: python examples/mcp_client.py
       - run: python examples/factory_client.py
+      - run: node examples/agent.mjs
+      - run: python -m evaluation.benchmark --runs 40 --parallel 4
       - run: node --check verbhelm/studio.js && node --check verbhelm/runner.mjs
       - run: python -m verbhelm studio -o "$RUNNER_TEMP/studio.html"
 
@@ -151,6 +153,8 @@ jobs:
           (cd "$RUNNER_TEMP" && clean/bin/verbhelm demo)
           python examples/factory_client.py --cli "$RUNNER_TEMP/clean/bin/verbhelm" --export "$RUNNER_TEMP/rebuilt.zip"
           cmp "$RUNNER_TEMP/rebuilt.zip" "dist/verbhelm-release-brief-$VERSION.zip"
+          VERBHELM_CLI="$RUNNER_TEMP/clean/bin/verbhelm" node examples/agent.mjs "$RUNNER_TEMP/table.zip"
+          cmp "$RUNNER_TEMP/table.zip" "dist/verbhelm-inventory-quality-$VERSION.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: distribution
@@ -227,7 +231,7 @@ jobs:
           cp CHANGELOG.md "$RUNNER_TEMP/notes.md"
           printf '\n\nOCI image digest `%s@%s`\n' "$IMAGE" "$DIGEST" >> "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --latest \
-            --title "Verbhelm v$VERSION · Headless agent factory for coding assistants" --notes-file "$RUNNER_TEMP/notes.md"
+            --title "Verbhelm v$VERSION · Verified agent workflows, memory and versioned releases" --notes-file "$RUNNER_TEMP/notes.md"
           gh release download "v$VERSION" --dir "$RUNNER_TEMP/published"
           cmp dist/SHA256SUMS "$RUNNER_TEMP/published/SHA256SUMS"
           (cd "$RUNNER_TEMP/published" && sha256sum --check SHA256SUMS)

@@ -35,6 +35,10 @@ async def check(cli):
             assert verified["sha256"] == built["sha256"]
             run = await call("start", agent=built["agent"], available=["read_file"])
             assert run["ready"][0]["id"] == "select"
+            assert (await call("evaluate", agent=built["agent"]))["status"] == "passed"
+            assert (await client.call_tool("factory_invoke", {"run":run["run"],"step":"select"})).isError
+            Path(root, "CHANGELOG.md").write_text("# 2.1\\nUpdated")
+            assert (await call("invoke", run=run["run"], step="select"))["status"] == "observed"
             print(hello.protocolVersion, "tools", len(tools), verified["status"], built["agent"])
 
 
