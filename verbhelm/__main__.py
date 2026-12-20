@@ -60,6 +60,7 @@ def main(argv=None):
                         help=text("Local demo job database", "Yerel iş veritabanı"))
     commands = parser.add_subparsers(dest="command", required=True)
     descriptions = {
+        "manage": text("Manage reviewed agent versions", "İncelenmiş ajan sürümlerini yönet"),
         "connect": text("Install Verbhelm in a coding host", "Verbhelm’i kodlama aracına kur"),
         "factory": text("Build or run a project agent via MCP or JSON", "MCP veya JSON ile proje ajanı oluştur veya çalıştır"),
         "bind": text("Register a reviewed HTTPS MCP endpoint", "İncelenmiş HTTPS MCP sunucusu ekle"),
@@ -82,7 +83,7 @@ def main(argv=None):
         cmd = commands.add_parser(name, help=description, description=description, add_help=False,
                                   allow_abbrev=False)
         add_help(cmd, lang)
-        if name in ("factory", "connect", "bind", "approve", "forget", "import-skill"):
+        if name in ("factory", "connect", "bind", "approve", "forget", "import-skill", "manage"):
             from .workspace import HOSTS
             from .design import ACTIONS
             cmd.add_argument("--workspace", type=Path, default=Path.cwd(),
@@ -102,6 +103,12 @@ def main(argv=None):
             if name == "bind":
                 cmd.add_argument("--server", required=True)
                 cmd.add_argument("--url", required=True)
+            if name == "manage":
+                cmd.add_argument("operation", choices=("history","promote","rollback","repair","sync","restore-pin"))
+                cmd.add_argument("agent")
+                cmd.add_argument("--plan")
+                cmd.add_argument("--expected")
+                cmd.add_argument("--dependency")
             if name == "import-skill":
                 cmd.add_argument("archive", type=Path)
                 cmd.add_argument("--sha256", required=True)
@@ -127,7 +134,7 @@ def main(argv=None):
             cmd.add_argument("-o", "--output", type=Path, required=True, help=text("ZIP file", "ZIP dosyası"))
     args = parser.parse_args(argv)
     try:
-        if args.command in ("factory", "connect", "bind", "approve", "forget", "import-skill"):
+        if args.command in ("factory", "connect", "bind", "approve", "forget", "import-skill", "manage"):
             from .factory import Factory
             service = Factory(args.workspace, args.host, lang, getattr(args, "registry", False))
             if args.command in ("connect", "bind"):
@@ -139,6 +146,14 @@ def main(argv=None):
                 else:
                     with service.ws.lock():
                         response = configure()
+            elif args.command == "manage":
+                from .operations import manage
+                with service.ws.lock():
+                    if args.operation == "restore-pin":
+                        from .operations import restore_dependency
+                        response = restore_dependency(service.ws, args.agent, args.expected, args.dependency)
+                    else:
+                        response = manage(service.ws, args.operation, args.agent, args.plan, args.expected)
             elif args.command == "import-skill":
                 response = service.import_skill(args.archive, args.sha256)
             elif args.command == "approve":

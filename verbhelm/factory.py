@@ -1,6 +1,9 @@
 """Headless factory. The coding host reasons and calls tools. This module owns local state."""
 import concurrent.futures
 import http.client
+import time
+import sqlite3
+from . import operations
 import re
 import urllib.request
 from urllib.parse import quote
@@ -93,10 +96,19 @@ class Factory:
         self.instructions = GUIDE + (" Explain results in Turkish." if lang == "tr" else "")
 
     def call(self, name, args):
+        then = time.monotonic()
+        result = self._call(name, args)
+        if isinstance(args, dict) and not result.get("reason", "").startswith("INVALID_FIELD"):
+            operations.log(self.ws, name.removeprefix("factory_"), args, result, (time.monotonic() - then)*1000)
+        return result
+
+    def _call(self, name, args):
         action = name[len("factory_"):]
         try:
             require(name.startswith("factory_") and action in ACTIONS, "UNKNOWN_ACTION")
             validate(args, ACTIONS[action][0])
+            if action == "improve":
+                return operations.improve(self, args)
             if action == "execute":
                 return execute(self, args)
             if action == "create":
@@ -134,14 +146,21 @@ class Factory:
                 return result
             with self.ws.lock():
                 return self.dispatch(action, args)
-        except (OSError, RecursionError):
+        except (OSError, RecursionError, sqlite3.Error, OverflowError):
             return {"status": "blocked", "reason": "WORKSPACE_IO_OR_DEPTH_ERROR"}
         except ValueError as e:
             return {"status": "blocked", "reason": str(e) if str(e).split(":")[0].isupper() else "INVALID_DATA"}
 
     def dispatch(self, action, args):
         ws = self.ws
+        if action == "health":
+            return operations.inspect(ws, args)
+        if action == "metrics":
+            return operations.metrics(ws, args["agent"])
+        if action == "feedback":
+            return operations.feedback(ws, args)
         if action == "plan":
+            operations.enforce(args["design"])
             plan = compile_plan(ws, args["design"], args["available"], args.get("inventory", []))
             raw = encode(plan)
             token = digest(raw)
@@ -156,8 +175,11 @@ class Factory:
                     "next": "Review sources, scope and effects before factory_install."}
         if action == "install":
             token = args["plan"]
-            agent = read_plan(ws, f".verbhelm/plans/{token}.json", token)["design"]["agent"]
-            return verify(ws, agent, token)[1]
+            design = read_plan(ws, f".verbhelm/plans/{token}.json", token)["design"]
+            operations.enforce(design)
+            report = verify(ws, design["agent"], token)[1]
+            operations.record(ws, report)
+            return report
         if action == "evaluate":
             from .quality import benchmark
             return benchmark(ws, args["agent"], args.get("cases", []))
@@ -186,6 +208,7 @@ class Factory:
                     and isinstance(state.get("notes"), list), "INVALID_STATE")
         require(args.get("expected", report["plan"]) == report["plan"], "PLAN_MISMATCH")
         design = plan["design"]
+        operations.enforce(design)
         mode = design["memory"]["mode"]
         memory = Memory(ws, state["plan"], design["memory"]) if mode == "project" else None
         lookup = design["goal"] if design["memory"].get("kind") in ("vector", "semantic") else ""

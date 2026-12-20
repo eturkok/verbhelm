@@ -217,3 +217,69 @@ class Product(unittest.TestCase):
                                used=step["tools"], evidence='{"host":"claim"}')
         self.assertEqual(result["status"], "needs_review")
         self.assertEqual(result["unobserved_tools_at"], ["select"])
+
+    def test_lifecycle_safe_sync_repair_rollback_and_stale_run(self):
+        from verbhelm.operations import manage
+        first = self.local()
+        active = self.call("install", plan=first["plan"])
+        target = first["agent"]
+        run = self.call("start", agent=target, available=[])["run"]
+        newer = first["proposal"]["design"]
+        newer["skills"][0]["instructions"] += " Preserve units."
+        staged = self.call("plan", design=newer, available=[])
+        with self.factory.ws.lock():
+            new = manage(self.factory.ws, "sync", target, staged["plan"], first["plan"])
+        self.assertEqual(new["status"], "activated")
+        self.assertEqual(self.call("status", run=run)["reason"], "RUN_PLAN_MISMATCH")
+        with self.factory.ws.lock():
+            with self.assertRaisesRegex(ValueError, "ACTIVE_VERSION"):
+                manage(self.factory.ws, "rollback", target, expected=first["plan"])
+            back = manage(self.factory.ws, "rollback", target, expected=staged["plan"])
+        self.assertEqual(back["sha256"], active["sha256"])
+        (self.root / active["skill"]).write_text("hand edited")
+        (self.root / active["package"]).write_bytes(b"corrupt")
+        self.assertEqual(self.call("health", agent=target)["status"], "blocked")
+        with self.factory.ws.lock():
+            restored = manage(self.factory.ws, "repair", target, expected=back["plan"])
+        self.assertEqual((self.root / restored["backup"] / "previous/SKILL.md").read_text(), "hand edited")
+        self.assertEqual(self.call("health", agent=target)["status"], "healthy")
+
+    def test_source_failure_prevents_promotion_and_snapshot_recovers_pin(self):
+        from verbhelm.operations import manage, restore_dependency
+        loc = ".agents/skills/existing/SKILL.md"
+        pin = self.root / loc
+        pin.parent.mkdir(parents=True)
+        pin.write_text("verified")
+        self.d["skills"][0]["reuse"] = loc
+        current = self.install()
+        pin.write_text("edited later")
+        with self.factory.ws.lock():
+            restore_dependency(self.factory.ws, self.d["agent"], current["plan"], loc)
+        self.assertEqual(pin.read_text(), "verified")
+        self.d["trigger"] += " Demo."
+        candidate = self.call("plan", **self.brief)
+        with self.factory.ws.lock(), self.assertRaisesRegex(ValueError, "SOURCE_MISSING"):
+            manage(self.factory.ws, "promote", self.d["agent"], candidate["plan"], current["plan"])
+        self.assertEqual(self.call("verify", agent=self.d["agent"])["plan"], current["plan"])
+
+    def test_feedback_improvement_metrics_and_deny_policy(self):
+        import os
+        first = self.local()
+        self.call("install", plan=first["plan"])
+        target = first["agent"]
+        outcome = self.call("execute", agent=target, engine="profile")
+        self.call("feedback", run=outcome["run"], rating=2, suggestion="Explain missing values.")
+        data = self.call("metrics", agent=target)
+        self.assertEqual(data["runs"], 1)
+        self.assertEqual(data["completion_rate"], 1)
+        self.assertEqual(data["mean_rating"], 2)
+        self.assertEqual(data["review_queue"], ["Explain missing values."])
+        proposal = first["proposal"]["design"]
+        proposal["skills"][-1]["instructions"] += " Explain missing values."
+        self.factory.sample = lambda *_: proposal
+        changed = self.call("improve", agent=target, available=[])
+        self.assertEqual(changed["status"], "planned", changed)
+        self.assertNotEqual(first["plan"], changed["plan"])
+        self.assertEqual(self.call("verify", agent=target)["plan"], first["plan"])
+        with patch.dict(os.environ, VERBHELM_DENY_EFFECTS="read"):
+            self.assertEqual(self.call("start", agent=target, available=[])["reason"], "EFFECT_DENIED")
