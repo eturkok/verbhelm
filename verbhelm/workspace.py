@@ -213,7 +213,7 @@ class Workspace:
                 existing = regular(skill)
                 if existing != body.encode():
                     # Only upgrade the unmodified v0.4 bootstrap. Keep unrelated skills intact.
-                    old = existing.replace(("--host " + self.host + "'").encode(), b"--host HOST_NAME'")
+                    old = existing.replace(("--host " + self.host).encode(), b"--host HOST_NAME")
                     suffix = "\nKullanıcı başka bir dil seçmedikçe açıklamaları ve akışı Türkçe hazırla.\n".encode()
                     require(digest(old.removesuffix(suffix)) ==
                             "0ed77a5de60fc964b0c04bc8e2a31a2f1d44b3c0d4664df3124186743c5d9982",
