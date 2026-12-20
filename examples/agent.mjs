@@ -71,8 +71,12 @@ try {
     const built = await call("factory_build", {goal,agent:"inventory-quality",available:[],source:"inputs/inventory.csv"});
     assert.equal(built.status, "built");
     assert.equal(built.tests.failures.length, 0);
+    assert.equal(built.output_contract.kind, "csv_missing");
+    assert.equal(built.tests.semantic_probes, 5);
     const profile = await call("factory_execute", {agent:built.agent,engine:"profile"});
     assert.equal(profile.status,"completed");
+    assert.deepEqual(JSON.parse(profile.output), {source:"inputs/inventory.csv",missing:{cost:1,item:0,stock:1}});
+    assert.equal(profile.semantic.columns, 3);
     assert.match(profile.output, /"cost": 1/);
     assert.match(profile.output, /"stock": 1/);
     if (process.argv[2]) copyFileSync(join(root, built.package), process.argv[2]);

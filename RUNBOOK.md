@@ -17,9 +17,35 @@ echo '{"agent":"inventory-quality"}' | verbhelm factory evaluate
 echo '{"agent":"inventory-quality"}' | verbhelm factory metrics
 ```
 
-Expect three rows and one missing value each in `cost` and `stock`. Look in `.agents/skills/inventory-quality/` for methods, roles, acceptance probes, bindings, the workflow and the agent's tool manifest. The generated agent can serve its own MCP surface via `verbhelm factory serve --agent inventory-quality`. Use the same `--host` and `--workspace` on all commands if you change either default. The isolated server provides `begin` and one read tool per source step. It cannot change other agents. Submit evidence to the main factory.
+Expect zero missing values in `item` and one each in `cost` and `stock`. Look in `.agents/skills/inventory-quality/` for methods, roles, acceptance probes, bindings, the workflow and the agent's tool manifest. The generated agent can serve its own MCP surface via `verbhelm factory serve --agent inventory-quality`. Use the same `--host` and `--workspace` on all commands if you change either default. The isolated server provides `begin` and one read tool per source step. It cannot change other agents. Submit evidence to the main factory.
 
 A request with a fixed `source` builds a deterministic source workflow. Use the general design route for a bespoke process involving other tools. `profile` returns deterministic metrics and observed references. Narrative analysis needs the host or `model` engine. Inputs are restricted to `CHANGELOG.md`, `README.md` or supported data files below `inputs/`. Keep only data you authorize the assistant to read there. No links, executable files, credential files or arbitrary shell commands. Source size is capped at 256 KiB and adapter output at 64 KiB. Text, Markdown heading, CSV completeness and JSON structure adapters are built in.
+
+## Source-grounded outputs
+
+Supply an `output_contract` to `factory_create` or `factory_build`, or include it in the design for `factory_plan`. The contract applies to a final text step with no tool calls. Use a single source, or supply transient input for a summary. The factory recognizes common English and Turkish requests for missing counts and numbered bullet summaries. Inspect the returned contract. For other languages or ambiguous wording set it explicitly. Each ready final step includes submission instructions.
+
+| Contract | Accepted evidence | Failure behavior |
+| --- | --- | --- |
+| `{"kind":"csv_missing"}` | A serialized JSON object with only `source` and `missing`. Include every original column name with an integer count of blank or whitespace-only cells. | Unknown, omitted, repeated, swapped or non-integer counts block completion. A CSV run without a matching contract requires review. |
+| `{"kind":"extractive_bullets","count":2}` | Two distinct intact source sentences, each on a line starting with `- `, in original order. With a file, append a blank line and its exact path. | Duplicates, edits, wrong counts and full-input copies fail. If there are too few distinct sentences, supply a longer input or request fewer bullets. |
+
+The CSV reader computes counts even in model mode. An optional judge must agree on the entire count vector in sorted column order. Its verdict is a veto, never proof. A mismatched vector returns `JUDGE_COLUMN_MISMATCH`. Inspect the source before retrying. Use `engine=profile` for a local calculation without a model.
+
+For a summary, try this in a workspace with the CLI available.
+
+```sh
+mkdir -p inputs
+printf '%s\n' 'The meeting started. Latency fell by 40 percent. Errors dropped from 14 to 3. The session ended.' > inputs/notes.txt
+echo '{"agent":"brief","goal":"Summarize in two bullets","source":"inputs/notes.txt","available":[],"output_contract":{"kind":"extractive_bullets","count":2}}' | verbhelm factory build
+echo '{"agent":"brief","engine":"profile"}' | verbhelm factory execute
+```
+
+The profile engine ranks sentences locally. The model engine selects IDs from up to 48 candidates. An invalid selection can use ranked extraction within the repair budget. Inspect `trace[].attempts[].method` and `semantic`. The count can be 1–12 and the source must contain more distinct statements than requested, up to 1,024. Segmentation uses punctuation and line breaks. Abbreviations, ambiguous references and context across sentences can still affect meaning. Review coverage and relevance separately.
+
+For a tool-free agent send `input` on `factory_execute`. Hosts performing the steps directly supply the same input on `factory_start` and final `factory_advance`. The run records its digest. Avoid copying private data into notes. A source-free result stays in `needs_review`. Use `factory_evaluate` with a case targeting the final step to test an answer against the current file, or provide `input` in the case for a tool-free summary. The built-in probes use synthetic examples.
+
+Run `python -m unittest tests.test_semantics` offline. For an opt-in test with synthetic prompts, configure the three chat roles below, set `VERBHELM_PLANNER_COMPACT=1` and `VERBHELM_JUDGE_STRICT=1`, then run `python -m evaluation.semantic_smoke`. It checks three tables and compares English and Turkish summaries to two expected findings. Another model may choose different valid sentences. A failure in this test warrants a relevance review.
 
 ## Model and retrieval controls
 
@@ -38,7 +64,7 @@ Use full OpenAI-compatible endpoints such as `http://127.0.0.1:8000/v1/chat/comp
 echo '{"agent":"inventory-quality","engine":"model","judge":true,"repairs":2,"max_tokens":8192}' | verbhelm factory execute
 ```
 
-A judge must return boolean `pass`, integer `score` and a short `reason`. A positive verdict below 80, malformed output or missing judge does not pass. Two additional attempts are the maximum. Repairs can correct an answer or add verified source references. They cannot edit the source or enlarge privileges. Review the returned attempt records. A model judge can be wrong. Keep independent business benchmarks and human review for consequential use.
+A judge returns boolean `pass`, integer `score` and either an ordered `counts` array for CSV completeness or a short `reason` for other tasks. A positive verdict below 80, malformed output or missing judge does not pass. Two additional attempts are the maximum. Repairs can correct an answer or add verified source references. They cannot edit the source or enlarge privileges. Review the returned attempt records. A model judge can be wrong. Keep independent business benchmarks and human review for consequential use.
 
 Pass task-specific text in the optional `input` field of `factory_execute`. The model engine receives that text for the current run. It is omitted from receipts and metrics. An external endpoint can still retain requests under its own policy.
 

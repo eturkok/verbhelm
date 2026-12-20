@@ -25,14 +25,14 @@ flowchart TD
     S3 --> S4
 ```
 
-The agent reads one file. It can assess changes and risks independently. It cannot complete the brief until both checks have receipts. The example host reads a real fixture and returns a cited draft. [Download the resulting skill](https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-release-brief-1.0.0.zip).
+The agent reads one file. It can assess changes and risks independently. It cannot complete the brief until both checks have receipts. The example host reads a real fixture and returns a cited draft. [Download the resulting skill](https://github.com/eturkok/verbhelm/releases/download/v1.1.0/verbhelm-release-brief-1.1.0.zip).
 
 ## Connect your assistant
 
 Install the CLI in an environment visible on your assistant's PATH. Use Python 3.11+ for all adapters. From a trusted project root, choose **one** host.
 
 ```sh
-python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-1.0.0-py3-none-any.whl
+python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v1.1.0/verbhelm-1.1.0-py3-none-any.whl
 verbhelm connect --host codex
 ```
 
@@ -60,9 +60,15 @@ echo '{"agent":"inventory-quality","goal":"Profile missing values by column","so
 echo '{"agent":"inventory-quality","engine":"profile"}' | verbhelm factory execute
 ```
 
-Expect one missing cost and one missing stock value. `factory_build` compiles, installs and tests the skill. The profile engine returns source metrics. For open-ended requests the host plans in natural language and runs the agent, or you can configure a model endpoint. [Download the inventory agent](https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-inventory-quality-1.0.0.zip) · [Runbook](RUNBOOK.md)
+Expect one missing cost and one missing stock value. `factory_build` compiles, installs and tests the skill. The profile engine returns source metrics. For open-ended requests the host plans in natural language and runs the agent, or you can configure a model endpoint. [Download the inventory agent](https://github.com/eturkok/verbhelm/releases/download/v1.1.0/verbhelm-inventory-quality-1.1.0.zip) · [Runbook](RUNBOOK.md)
 
-## What ships in 1.0
+## How Verbhelm checks an answer
+
+For CSV completeness reports, Verbhelm calculates counts locally and compares **every column**, including zeroes. A high judge score cannot override a mismatched count. For extractive summaries, the model can select sentences by ID. Verbhelm reproduces them in source order and rejects changed words, invented numbers, duplicate bullets and a copy of the entire input.
+
+Use `output_contract` for predictable behavior in any language. [See both contracts and a reproducible example](RUNBOOK.md#source-grounded-outputs). A successful check establishes the declared facts or sentence matches. Review the choice of facts, the reliability of the original material and conclusions beyond the contract.
+
+## What ships in 1.1
 
 | Capability | What you get |
 | --- | --- |

@@ -39,7 +39,7 @@ A capable host can use the project skill or follow MCP initialization instructio
 | `factory_verify` | `agent` | Recompiled plan, file and package integrity checks |
 | `factory_start` | `agent` and `available` | Unique run, currently permitted steps, approved context and pending gates |
 | `factory_status` | `run` | Resume after restart, including proof receipts |
-| `factory_advance` | `run`, `step`, `evidence`, `passed`, `used` and optional `note` | Receipt or a blocked check, then the next ready steps |
+| `factory_advance` | `run`, `step`, `evidence`, `passed`, `used` and optional `note` or `input` | Receipt or a blocked check, then the next ready steps |
 
 Without a model the CLI accepts a resolved design or generates a source-specific review from an authorized file. Use the host's reasoning for free text. This keeps provider credentials and sensitive source material in the host. A client can implement the same protocol in any language. Stdio supports the [initialize handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) and [per-request discovery](https://modelcontextprotocol.io/specification/2026-07-28/server/discover). Send one JSON-RPC object per line, at most 256 KiB for factory traffic.
 
@@ -69,9 +69,9 @@ Every step names a method, predecessors, required tools, action, check, evidence
 | `file` | Relative path to a nonempty workspace file of at most 8 MiB, without symlinks. The receipt hashes the file bytes. |
 | `https` | A credential-free HTTPS reference. Content is not fetched. |
 
-A failed semantic check returns the step's fallback and keeps the step open. Repeating an identical accepted submission is safe. A different submission for the same step is rejected. Every `write` or `external` binding gates its step. Review the action and issue the exact `verbhelm approve RUN STEP --host HOST` command shown in the response before acting. There is no approval MCP tool. Host-level approval controls must also prevent agents from executing that CLI command on their own.
+A failed output check keeps the step open. Consult the returned reason and the ready step's fallback. See [source-grounded outputs](RUNBOOK.md#source-grounded-outputs) for exact CSV counts and extractive bullet summaries. Repeating an identical accepted submission is safe. A different submission for the same step is rejected. Every `write` or `external` binding gates its step. Review the action and issue the exact `verbhelm approve RUN STEP --host HOST` command shown in the response before acting. There is no approval MCP tool. Host-level approval controls must also prevent agents from executing that CLI command on their own.
 
-The host supplies tool availability, effect labels, actual calls and semantic verdicts. Verbhelm checks recorded declarations and evidence. It cannot intercept an unrelated shell, verify the truth of research, authenticate an approver or enforce isolation against another process running as the same user. Use a trusted checkout, least-privilege credentials and host sandboxing. Run a representative success case and a failure case against the actual services before production use.
+The host supplies tool availability, effect labels, actual calls and judgments beyond the declared output checks. Verbhelm checks recorded declarations and evidence. It cannot intercept an unrelated shell, verify the truth of research, authenticate an approver or enforce isolation against another process running as the same user. Use a trusted checkout, least-privilege credentials and host sandboxing. Run a representative success case and a failure case against the actual services before production use.
 
 ### Memory, storage and portability
 

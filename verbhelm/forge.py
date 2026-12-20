@@ -98,6 +98,11 @@ Use short sanitized notes only within the memory policy. Return the final delive
         checks.append({k: step[k] for k in ("id", "check", "evidence", "fallback", "fields", "contains")
                        if k in step})
     files["acceptance.json"] = encode(checks)
+    if "output_contract" in d:
+        from .semantics import contract, guidance
+        spec = contract(plan)
+        files["output-contract.json"] = encode(spec)
+        skill += "\n## Output contract\n\n" + guidance(spec) + "\n"
     from .adapters import generated, manifests
     if generated(d):
         files["mcp.json"] = encode(manifests(plan))

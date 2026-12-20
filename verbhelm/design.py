@@ -47,7 +47,9 @@ STEP = obj(("fields", "contains", "source", "operation"), source=text(180),
            id=ID, title=text(72), after=array(ID), skill=ID, tools=array(TOOL),
            action=text(1200), check=text(700), evidence=choice("text", "json", "file", "https"),
            fallback=text(700))
-DESIGN = obj(("team", "max_workers"), team=choice("auto", "single", "supervisor-worker", "planner-executor",
+OUTPUT_CONTRACT = obj(("count",), kind=choice("csv_missing", "extractive_bullets"), count=number(1, 12))
+DESIGN = obj(("team", "max_workers", "output_contract"), output_contract=OUTPUT_CONTRACT,
+             team=choice("auto", "single", "supervisor-worker", "planner-executor",
              "researcher-critic", "parallel", "hierarchical"), max_workers=number(1, 8), agent=ID, goal=text(1600), trigger=text(), inputs=text(), deliverable=text(),
              research=array(FINDING, 3, 18), skills=array(METHOD, 1), tools=array(BINDING, 0, 24),
              memory=obj(("kind", "limit", "ttl", "budget", "group"), mode=choice("none", "run", "project"),
@@ -57,7 +59,8 @@ DESIGN = obj(("team", "max_workers"), team=choice("auto", "single", "supervisor-
              steps=array(STEP, 1, 24))
 AVAILABLE = array(TOOL, 0, 100)
 ACTIONS = {
-    "create": (obj(("source","agent","search", "inventory", "persist"), source=text(180), agent=ID, goal=text(1600), search=text(80),
+    "create": (obj(("source","agent","search", "inventory", "persist", "output_contract"),
+                   output_contract=OUTPUT_CONTRACT, source=text(180), agent=ID, goal=text(1600), search=text(80),
                    available=AVAILABLE, inventory=array(SPEC, 0, 100), persist={"type": "boolean"}),
                "Research, decompose and compile an agent from the exact user goal. When needs_design is "
                "returned, use the host to finish the requested design and call factory_plan.",
@@ -79,8 +82,8 @@ ACTIONS = {
     "invoke": (obj(("expected",), expected=HASH, run=RUN, step=ID),
                "Run the generated read-only MCP adapter for a ready step. Use the returned sha256 in JSON evidence.",
                "Hazır adım için üretilen salt okunur MCP aracını çalıştır."),
-    "start": (obj(("inventory","expected"), expected=HASH, agent=ID, available=AVAILABLE, inventory=array(SPEC, 0, 100)), "Start an installed agent with the current callable tool names. "
-              "Input stays in the host. Follow the ready steps and respect gates.",
+    "start": (obj(("inventory","expected","input"), input=text(8000), expected=HASH, agent=ID, available=AVAILABLE, inventory=array(SPEC, 0, 100)), "Start an installed agent with the current callable tool names. "
+              "For extractive bullets without a file, send input here and on final advance. Only its digest is stored.",
               "Kurulu ajanı erişilebilir araç adlarıyla başlat. Veriler kullanıcı aracında kalır."),
     "health": (obj(("available","inventory"), agent=ID, available=AVAILABLE, inventory=array(SPEC,0,100)),
                "Preflight source files, dependencies, permissions and installed agent integrity.",
@@ -93,7 +96,7 @@ ACTIONS = {
     "feedback": (obj(("suggestion",), run=RUN, rating=number(1,5), suggestion=text(500)),
                  "Record a rating and a sanitized improvement suggestion for human review.",
                  "Çalışmayı puanla ve bir iyileştirme önerisi kaydet."),
-    "evaluate": (obj(("cases",), agent=ID, cases=array(obj(step=ID, value=text(4096),
+    "evaluate": (obj(("cases",), agent=ID, cases=array(obj(("input",), input=text(8000), step=ID, value=text(4096),
                  accept={"type":"boolean"}), 0, 50)), "Run generated golden, negative, boundary and regression tests.",
                  "Üretilen başarı, hata, sınır ve regresyon testlerini çalıştır."),
     "execute": (obj(("max_tokens","available","inventory","judge","repairs","input"), input=text(8000),
@@ -106,20 +109,22 @@ ACTIONS = {
                "Görevle ilgili izinli bellek kayıtlarını getir."),
     "status": (obj(run=RUN), "Resume a run and inspect permitted steps, proof receipts and memory.",
                "Çalışmayı sürdür, adımları, kanıt kayıtlarını ve belleği getir."),
-    "advance": (obj(("note",), run=RUN, step=ID, evidence=text(4096), passed={"type": "boolean"},
+    "advance": (obj(("note","input"), input=text(8000), run=RUN, step=ID, evidence=text(4096), passed={"type": "boolean"},
                     used=AVAILABLE, note=text(500)),
                 "Submit a step's actual evidence as text, serialized JSON object, workspace file path or HTTPS "
                 "URL. Supply the complete list of tools used. A failed check keeps the step open. Optional "
-                "notes follow the memory policy. Never submit secrets.",
+                "notes follow the memory policy. Follow the ready step's output_contract. Never submit secrets.",
                 "Adımın kanıtını ve kullanılan araçları ilet. Başarısız kontrolde adım açık kalır."),
 }
 ACTIONS["build"] = (
-    obj(("source", "agent", "search", "inventory", "persist", "design"), goal=text(1600), agent=ID,
+    obj(("source", "agent", "search", "inventory", "persist", "design", "output_contract"),
+        output_contract=OUTPUT_CONTRACT, goal=text(1600), agent=ID,
         source=text(180), search=text(80), available=AVAILABLE, inventory=array(SPEC, 0, 100),
         persist={"type":"boolean"}, design=DESIGN),
     "Build a project agent end to end. Supply the request, currently callable names and optional source file. "
     "If needs_design, follow the returned context and call again with your reviewed design. Returns the "
-    "verified package, acceptance score, roles, bindings and flow. Does not perform an external action.",
+    "verified package, acceptance score, roles, bindings and flow. Specify output_contract in any language "
+    "for exact csv_missing counts or extractive_bullets with count. Does not perform an external action.",
     "İstekten proje ajanı üret, kur, doğrula ve akışını döndür. Gerekirse tasarımı tamamlayıp yeniden çağır.")
 GUIDE = ("Use factory_build to build and validate in one call. Use factory_discover for a user's goal in any language. You are the planner. Inspect the workspace, "
          "read relevant skills, check actual callable tools and consult authoritative sources. Weigh reuse, "
@@ -215,6 +220,8 @@ def compile_plan(workspace, design, available, inventory=None):
     require(len(nodes - parents) == 1, "SINGLE_DELIVERABLE_REQUIRED")
     result = {"format": "verbhelm.agent/v1", "design": design, "pins": pins, "levels": levels, "gates": gates}
     from .orchestrate import architecture
+    from .semantics import contract
+    contract(result)
     architecture(result)
     require(len(encode(result)) <= 128000, "PLAN_TOO_LARGE")
     return result

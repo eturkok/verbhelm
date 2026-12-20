@@ -11,7 +11,7 @@
 Python 3.11 veya üstünü kullan. Komutun kodlama aracının çalıştığı ortamda erişilebilir olduğundan emin ol. Güvendiğin projenin ana dizininde çalıştır.
 
 ```sh
-python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-1.0.0-py3-none-any.whl
+python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v1.1.0/verbhelm-1.1.0-py3-none-any.whl
 verbhelm --lang tr connect --host codex
 ```
 
@@ -42,14 +42,20 @@ echo '{"agent":"inventory-quality","goal":"Sütunlara göre eksik değerleri say
 echo '{"agent":"inventory-quality","engine":"profile"}' | verbhelm factory execute
 ```
 
-Çıktıda maliyet ve stok sütunlarında birer eksik değer görünür. Yalnızca asistanın beyanına dayanan işler `needs_review` sonucunu verir. Yeni sürüm altı çalışma düzeni, beş bellek altyapısı, anlamsal arama, model değerlendirmesi, hata düzeltme, performans ölçümü ve sürüm geri alma sunar. [İşletim kılavuzu](RUNBOOK.md) · [Veri kalitesi ajanı](https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-inventory-quality-1.0.0.zip)
+Çıktıda maliyet ve stok sütunlarında birer eksik değer görünür. Yalnızca asistanın beyanına dayanan işler `needs_review` sonucunu verir. Yeni sürüm altı çalışma düzeni, beş bellek altyapısı, anlamsal arama, model değerlendirmesi, hata düzeltme, performans ölçümü ve sürüm geri alma sunar. [İşletim kılavuzu](RUNBOOK.md) · [Veri kalitesi ajanı](https://github.com/eturkok/verbhelm/releases/download/v1.1.0/verbhelm-inventory-quality-1.1.0.zip)
+
+## Yanıt doğrulama
+
+Verbhelm, CSV raporundaki her sütunun eksik değer sayısını kaynakla karşılaştırır. Sıfır olan sütunlar da zorunludur. Modelin yüksek puanı yanlış bir sayıyı geçerli kılamaz.
+
+Maddeli özetlerde model cümle seçer. Verbhelm özgün cümleleri kaynak sırasıyla döndürür. Değiştirilmiş sayıları, tekrarlanan maddeleri ve girdinin tümünün kopyalanmasını reddeder. Yanıtın istenen konuyu yeterince kapsadığını ayrıca değerlendirmek gerekir. Herhangi bir dilde aynı kontrolleri etkinleştirmek için [açık çıktı kurallarını](RUNBOOK.md#source-grounded-outputs) kullanabilirsin.
 
 ## Ajanın çalışma biçimi
 
 - Bağlı kodlama aracı isteği yorumlar, kaynakları araştırır ve o anda çağırabildiği araçları bildirir. Verbhelm yerel becerileri ve MCP yapılandırmasındaki sunucu adlarını tarar. Dış arama açıkken anahtar kelimeyi yalnızca MCP dizinine gönderir. Beceri adlarını açık GitHub dizinlerinden alıp yerelde eşleştirir.
 - Tasarım, her adım için beklenen kanıtı ve kontrol başarısız olursa ne yapılacağını içerir. Eksik araç, tanımsız bağımlılık veya döngü varsa kurulum durur.
 - Üretilen beceri klasörüne `SKILL.md`, yöntemler, araştırma kayıtları, araç izinleri, bellek politikası, kontroller ve `FLOW.md` yazılır. Taşınabilir ZIP paketi `.verbhelm/packages` altında oluşur.
-- Çalışma kesilirse `factory_status` ile devam edilir. Yazma ve dış işlem adımları onay bekler. Araç çağrılarını kodlama aracı yürütür. Verbhelm, kendisine sunulan kanıtı ve adım sırasını kontrol eder. Anlamsal doğruluk ve ortam izinleri kodlama aracının sorumluluğundadır.
+- Çalışma kesilirse `factory_status` ile devam edilir. Yazma ve dış işlem adımları onay bekler. Araç çağrılarını kodlama aracı yürütür. Verbhelm, kendisine sunulan kanıtı ve adım sırasını kontrol eder. Kuralın kapsamadığı iddiaları ve ortam izinlerini kodlama aracında ayrıca denetle.
 
 ## Model olmadan deneme
 
@@ -59,4 +65,4 @@ Kaynak kodun ana klasöründe aşağıdaki komut, örnek sürüm kaydını okur,
 python3 examples/factory_client.py --export release-brief.zip
 ```
 
-[Hazır örnek ajan](https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-release-brief-1.0.0.zip) · [Sürüm dosyaları](https://github.com/eturkok/verbhelm/releases/latest) · [Teknik ayrıntılar](FACTORY.md)
+[Hazır örnek ajan](https://github.com/eturkok/verbhelm/releases/download/v1.1.0/verbhelm-release-brief-1.1.0.zip) · [Sürüm dosyaları](https://github.com/eturkok/verbhelm/releases/latest) · [Teknik ayrıntılar](FACTORY.md)

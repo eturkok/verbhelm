@@ -1,6 +1,6 @@
 # Verbhelm contract v1
 
-For the new project skills and their ZIP format, see the [factory guide](FACTORY.md). This guide covers the earlier data-only contract. Any host can implement it. The HTTP and MCP interfaces accept JSON, and the offline distribution contains independent Python and Node.js runners plus conformance cases. The [data-only archive](https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-contracts-1.0.0.zip) includes **no executable code**.
+For the new project skills and their ZIP format, see the [factory guide](FACTORY.md). This guide covers the earlier data-only contract. Any host can implement it. The HTTP and MCP interfaces accept JSON, and the offline distribution contains independent Python and Node.js runners plus conformance cases. The [data-only archive](https://github.com/eturkok/verbhelm/releases/download/v1.1.0/verbhelm-contracts-1.1.0.zip) includes **no executable code**.
 
 ## Wire format
 

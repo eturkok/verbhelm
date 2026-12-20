@@ -81,7 +81,10 @@ def manage(ws, operation, agent, candidate=None, expected=None):
     require(new["design"]["agent"] == agent, "AGENT_MISMATCH")
     preflight(ws, new, {})
     if operation == "sync":
-        old = read_plan(ws, f".verbhelm/plans/{current}.json", current)["design"]
+        from .semantics import contract
+        old_plan = read_plan(ws, f".verbhelm/plans/{current}.json", current)
+        old = old_plan["design"]
+        require(contract(old_plan) == contract(new), "CONTRACT_CHANGE_REQUIRES_REVIEW")
         for key in ("tools", "memory"):
             require(old[key] == new["design"][key], "PERMISSION_CHANGE_REQUIRES_REVIEW")
         require({s.get("source") for s in old["steps"]} == {s.get("source") for s in new["design"]["steps"]},
@@ -223,6 +226,7 @@ def improve(factory, args):
         return {"status": "needs_design", "instructions": prompt, "context": context,
                 "active": active["plan"], "next": "Submit the reviewed design to factory_plan."}
     validate(proposal, DESIGN)
+    require(proposal.get("output_contract") == design.get("output_contract"), "REVISION_CHANGED_SCOPE")
     require(all(proposal[k] == design[k] for k in ("agent", "goal", "tools", "memory", "inputs")),
             "REVISION_CHANGED_SCOPE")
     require({s.get("source") for s in proposal["steps"]} == {s.get("source") for s in design["steps"]},

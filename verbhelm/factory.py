@@ -3,7 +3,7 @@ import concurrent.futures
 import http.client
 import time
 import sqlite3
-from . import operations
+from . import operations, semantics
 import re
 import urllib.request
 from urllib.parse import quote
@@ -126,6 +126,13 @@ class Factory:
                     draft = synthesize(self, args, research)
                 if draft["status"] != "designed":
                     return draft
+                if "output_contract" in args:
+                    draft["design"] = self.with_contract(draft["design"], args)
+                elif draft.get("strategy") in ("local-source", "compact"):
+                    step = draft["design"]["steps"][0]
+                    inferred = semantics.infer(args["goal"], step.get("operation"))
+                    if inferred:
+                        draft["design"] = dict(draft["design"], output_contract=inferred)
                 proposal = {"design": draft["design"], "available": args["available"],
                             "inventory": args.get("inventory", [])}
                 return dict(self.call("factory_plan", proposal), proposal=draft, candidates=research["ranked"])
@@ -153,9 +160,17 @@ class Factory:
         except ValueError as e:
             return {"status": "blocked", "reason": str(e) if str(e).split(":")[0].isupper() else "INVALID_DATA"}
 
+    @staticmethod
+    def with_contract(design, args):
+        if "output_contract" not in args:
+            return design
+        spec = args["output_contract"]
+        require(design.get("output_contract", spec) == spec, "OUTPUT_CONTRACT_CONFLICT")
+        return dict(design, output_contract=spec)
+
     def build(self, args):
         if "design" in args:
-            proposal = args["design"]
+            proposal = self.with_contract(args["design"], args)
             require(proposal["goal"] == args["goal"] and args.get("agent", proposal["agent"]) == proposal["agent"],
                     "GOAL_OR_AGENT_CHANGED")
             require(proposal["memory"]["mode"] != "project" or args.get("persist"), "MEMORY_CONSENT_REQUIRED")
@@ -176,6 +191,7 @@ class Factory:
             return dict(report, status="built", architecture=plan["architecture"], tests=checks,
                         memory=plan["memory_route"], research=frozen["design"]["research"],
                         bindings=resolve(frozen["design"], args["available"], args.get("inventory", [])),
+                        output_contract=semantics.contract(frozen),
                         scope="installed and contract-tested", next="Run a representative task and review outcomes.")
 
     def dispatch(self, action, args):
@@ -199,6 +215,7 @@ class Factory:
             return {"status": "planned", "architecture": architecture(plan), "memory_route": recommend(plan["design"]["memory"]), "plan": token, "agent": args["design"]["agent"],
                     "levels": plan["levels"], "approval_steps": plan["gates"], "flow": flow(plan),
                     "memory": args["design"]["memory"], "bindings": args["design"]["tools"],
+                    "output_contract": semantics.contract(plan),
                     "next": "Review sources, scope and effects before factory_install."}
         if action == "install":
             token = args["plan"]
@@ -236,6 +253,12 @@ class Factory:
         require(args.get("expected", report["plan"]) == report["plan"], "PLAN_MISMATCH")
         design = plan["design"]
         operations.enforce(design)
+        spec = semantics.contract(plan)
+        final = plan["levels"][-1][0]
+        if action == "start" and spec and "source" not in spec:
+            require("input" in args, "SUMMARY_INPUT_REQUIRED")
+            require(len(semantics.sentences(args["input"])) > spec["count"], "SUMMARY_NOT_SHORTER")
+            state["input_sha256"] = digest(args["input"].encode())
         mode = design["memory"]["mode"]
         memory = Memory(ws, state["plan"], design["memory"]) if mode == "project" else None
         lookup = design["goal"] if design["memory"].get("kind") in ("vector", "semantic") else ""
@@ -286,8 +309,22 @@ class Factory:
             if "source" in step:
                 seen = state.get("observations", {}).get(k)
                 require(seen, "TOOL_OBSERVATION_REQUIRED")
-                require(loads(args["evidence"]).get("sha256") == seen["sha256"], "SOURCE_PROOF_MISMATCH")
+                submitted = loads(args["evidence"])
+                require(submitted.get("sha256") == seen["sha256"] and
+                        submitted.get("result_sha256", seen["result_sha256"]) == seen["result_sha256"] and
+                        (not spec or submitted.get("source", seen["source"]) == seen["source"]),
+                        "SOURCE_PROOF_MISMATCH")
                 receipt["observation"] = seen
+            if spec and k == final:
+                data = semantics.checked_data(ws, spec, steps, state, args.get("input"))
+                receipt["semantic"] = semantics.check_answer(spec, data, args["evidence"])
+            elif k == final and step["evidence"] == "text":
+                if args.get("input"):
+                    semantics.check_summary(design["goal"], args["input"], args["evidence"])
+                for parent in steps.values():
+                    if parent.get("operation") == "text":
+                        raw = observe(ws, parent)["result"]["text"]
+                        semantics.check_summary(design["goal"], raw, args["evidence"].replace(parent["source"], ""))
             if k in complete:
                 require(complete[k] == receipt, "REPLAY_CONFLICT")
             else:
@@ -297,7 +334,10 @@ class Factory:
         pending = ready()
         finished = len(complete) == len(steps)
         unobserved = [name for name in complete if steps[name]["tools"] and "observation" not in complete[name]]
-        accepted = finished and not unobserved and bool(state.get("observations"))
+        semantic = complete.get(final, {}).get("semantic")
+        unverified_csv = any(s.get("operation") == "csv" for s in steps.values()) and not semantic
+        accepted = (finished and not unobserved and not unverified_csv and bool(state.get("observations"))
+                    and (not spec or bool(semantic)))
         if accepted and mode == "project" and state["notes"]:
             memory.save(state["notes"])
             previous = memory.recall(lookup)
@@ -307,10 +347,15 @@ class Factory:
             atomic(path, encode(state))
         methods = {m["id"]: m for m in design["skills"]}
         open_steps = [dict(steps[k], role=architecture(plan)["roles"][k], method=methods[steps[k]["skill"]]) for k in pending if not gated(k)]
+        if spec:
+            for step in open_steps:
+                if step["id"] == final:
+                    step.update(output_contract=spec, submission=semantics.guidance(spec))
         waiting = [{"step": k, "action": steps[k]["action"], "tools": steps[k]["tools"],
                     "approval": f"verbhelm approve {run} {k} --host {ws.host}"} for k in pending if gated(k)]
         return {"status": ("completed" if accepted else "needs_review") if finished else
                 ("ready" if open_steps else "awaiting_approval"), "unobserved_tools_at": unobserved,
+                "semantic": semantic, "review_required": "unverified_csv_claims" if finished and unverified_csv else None,
                 "assurance": "source_and_contract" if accepted else "host_reported" if finished else "pending",
                 "run": run, "plan": state["plan"], "agent": state["agent"], "bindings": state["bindings"], "ready": open_steps,
                 "waiting": waiting, "proof": complete, "memory": previous + state["notes"],

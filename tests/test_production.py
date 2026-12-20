@@ -187,10 +187,14 @@ class Product(unittest.TestCase):
         self.assertEqual(failure["failures"][0]["case"], "regression")
 
     def test_repair_uses_new_evidence_and_bad_judgment_never_passes(self):
-        plan = self.local()
+        # Keep the open-ended worker path separate from source-computed missing counts.
+        (self.root / "inputs").mkdir()
+        (self.root / "inputs/data.txt").write_text("Record a has ten units. Record b has one missing unit.")
+        plan = self.call("create", agent="table-review", source="inputs/data.txt",
+                         goal="Explain the data quality issue in a sentence", available=[])
         self.call("install", plan=plan["plan"])
         args = dict(agent=plan["agent"], engine="model", judge=True)
-        workers = [({"evidence": v}, 10) for v in ("inputs/data.csv", "No gaps", "One missing unit")]
+        workers = [({"evidence": v}, 10) for v in ("inputs/data.txt", "No gaps", "One missing unit")]
         decisions = [({"pass":False, "score":20, "reason":"Missing count"}, 5),
                      ({"pass":True, "score":94, "reason":"Count verified"}, 5)]
         with patch("verbhelm.orchestrate.configured", return_value=True), \
