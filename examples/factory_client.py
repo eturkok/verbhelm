@@ -31,7 +31,7 @@ def run(command, directory):
         send("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
                             "clientInfo": {"name": "example", "version": "1"}})
         send("notifications/initialized", {}, True)
-        assert len(send("tools/list", {})["tools"]) == 7
+        assert "factory_create" in {t["name"] for t in send("tools/list", {})["tools"]}
         brief = json.loads(Path(__file__).with_name("factory.json").read_text(encoding="utf-8"))
         call("discover", goal=brief["design"]["goal"])
         plan = call("plan", **brief)

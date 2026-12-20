@@ -3,9 +3,11 @@ import concurrent.futures
 import http.client
 import re
 import urllib.request
+from urllib.parse import quote
+from .intelligence import configured, rank, resolve, synthesize, terms
 import uuid
 
-from .design import ACTIONS, GUIDE, ID, RUN, check_tools, compile_plan, tools, unique, validate
+from .design import ACTIONS, GUIDE, ID, RUN, compile_plan, tools, unique, validate
 from .forge import flow, read_plan, verify
 from .tools.contract import loads
 from .workspace import SLUG, Workspace, atomic, digest, encode, public_url, regular, require
@@ -37,7 +39,7 @@ def search_skills(repo, folder, keyword):
             name, sha = item.get("name"), item.get("sha")
             if (isinstance(name, str) and re.fullmatch(SLUG, name) and len(name) <= 64
                     and isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{40}", sha)
-                    and keyword.lower() in name):
+                    and (keyword.lower() in name or set(terms(keyword)) & set(terms(name)))):
                 hits.append({"name": name, "tree": sha,
                              "source": f"https://github.com/{repo}/tree/main/{folder}/{name}"})
         return {"source": repo, "status": "untrusted_metadata", "candidates": hits[:12]}
@@ -47,7 +49,7 @@ def search_skills(repo, folder, keyword):
 
 def search_registry(keyword):
     """Read public metadata only. No redirects, packages, credentials, or project content."""
-    url = f"https://registry.modelcontextprotocol.io/v0.1/servers?version=latest&limit=10&search={keyword}"
+    url = f"https://registry.modelcontextprotocol.io/v0.1/servers?version=latest&limit=10&search={quote(keyword, safe='')}"
     try:
         data = metadata(url)
         require(isinstance(data, dict) and isinstance(data.get("servers"), list), "REGISTRY_FORMAT")
@@ -92,7 +94,20 @@ class Factory:
         try:
             require(name.startswith("factory_") and action in ACTIONS, "UNKNOWN_ACTION")
             validate(args, ACTIONS[action][0])
+            if action == "create":
+                search = {k: v for k, v in args.items() if k in ("search", "goal", "inventory")}
+                research = self.call("factory_discover", search)
+                if research["status"] != "discovered":
+                    return research
+                draft = synthesize(self, args, research)
+                if draft["status"] != "designed":
+                    return draft
+                proposal = {"design": draft["design"], "available": args["available"],
+                            "inventory": args.get("inventory", [])}
+                return dict(self.call("factory_plan", proposal), proposal=draft, candidates=research["ranked"])
             if action == "discover":
+                if "search" in args:
+                    require(all(c.isalnum() or c in " -_" for c in args["search"]), "INVALID_SEARCH")
                 result = {"status": "discovered", "host": self.ws.host, "goal": args["goal"],
                           "inventory": self.ws.inventory(), "next": self.instructions,
                           "registry": {"status": "idle" if self.registry else "disabled"}}
@@ -104,6 +119,8 @@ class Factory:
                                                      ("openai/skills", "skills/.curated"))]
                         result["registry"] = search_registry(keyword)
                         result["skill_catalogs"] = [job.result() for job in jobs]
+                result["ranked"] = rank(args["goal"], result, args.get("inventory", []))
+                result["ranking"] = "embedding" if configured("EMBED") else "lexical"
                 return result
             with self.ws.lock():
                 return self.dispatch(action, args)
@@ -115,7 +132,7 @@ class Factory:
     def dispatch(self, action, args):
         ws = self.ws
         if action == "plan":
-            plan = compile_plan(ws, args["design"], args["available"])
+            plan = compile_plan(ws, args["design"], args["available"], args.get("inventory", []))
             raw = encode(plan)
             token = digest(raw)
             path = ws.path(f".verbhelm/plans/{token}.json")
@@ -135,10 +152,10 @@ class Factory:
             return verify(ws, args["agent"])[1]
         if action == "start":
             plan, report = verify(ws, args["agent"])
-            check_tools(plan["design"], args["available"])
+            mapping = resolve(plan["design"], args["available"], args.get("inventory", []))
             run = uuid.uuid4().hex
             state = {"agent": args["agent"], "run": run, "plan": report["plan"], "proof": {},
-                     "approved": [], "notes": []}
+                     "approved": [], "notes": [], "bindings": mapping}
             path = ws.path(f".verbhelm/runs/{run}.json")
         else:
             run = args["run"]
@@ -180,7 +197,7 @@ class Factory:
             if not args["passed"]:
                 require(k not in complete, "REPLAY_CONFLICT")
                 return {"status": "blocked", "reason": "CHECK_FAILED", "fallback": step["fallback"], "run": run}
-            require(unique(args["used"]) == set(step["tools"]), "TOOL_SET_MISMATCH")
+            require(unique(args["used"]) == {state["bindings"].get(t, t) for t in step["tools"]}, "TOOL_SET_MISMATCH")
             note = args.get("note")
             require(not note or mode != "none", "MEMORY_DISABLED")
             receipt = {"sha256": evidence_hash(ws, step, args["evidence"]),
@@ -206,7 +223,7 @@ class Factory:
         waiting = [{"step": k, "action": steps[k]["action"], "tools": steps[k]["tools"],
                     "approval": f"verbhelm approve {run} {k} --host {ws.host}"} for k in pending if gated(k)]
         return {"status": "completed" if finished else ("ready" if open_steps else "awaiting_approval"),
-                "run": run, "plan": state["plan"], "agent": state["agent"], "ready": open_steps,
+                "run": run, "plan": state["plan"], "agent": state["agent"], "bindings": state["bindings"], "ready": open_steps,
                 "waiting": waiting, "proof": complete, "memory": previous + state["notes"],
                 "memory_policy": design["memory"], "deliverable": design["deliverable"]}
 

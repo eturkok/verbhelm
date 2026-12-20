@@ -30,7 +30,16 @@ def obj(optional=(), **props):
             "required": [k for k in props if k not in optional]}
 
 
-BINDING = obj(name=TOOL, provider=TOOL, effect=choice("read", "write", "external"), purpose=text())
+from .intelligence import resolve
+
+def number(lo, hi):
+    return {"type": "integer", "minimum": lo, "maximum": hi}
+
+
+SPEC = obj(("scope", "cost", "reliability"), name=TOOL, provider=TOOL, arguments=array(TOOL), scope=TOOL,
+           effect=choice("read", "write", "external"), capability=text(128), cost=number(0, 100000),
+           reliability=number(0, 100))
+BINDING = obj(("capability", "arguments", "scope"), capability=text(128), arguments=array(TOOL), scope=TOOL, name=TOOL, provider=TOOL, effect=choice("read", "write", "external"), purpose=text())
 METHOD = obj(("reuse",), id=ID, instructions=text(2400), reuse=text(160))
 FINDING = obj(area=choice("skills", "tools", "memory"), source=text(), decision=text(900))
 STEP = obj(("fields", "contains"), fields=array(text(80), 1), contains=array(text(100), 1),
@@ -43,12 +52,16 @@ DESIGN = obj(agent=ID, goal=text(1600), trigger=text(), inputs=text(), deliverab
              steps=array(STEP, 1, 24))
 AVAILABLE = array(TOOL, 0, 100)
 ACTIONS = {
-    "discover": (obj(("search",), goal=text(1600), search={"type": "string",
-                    "pattern": "^[A-Za-z0-9_-]{2,48}$"}),
+    "create": (obj(("search", "inventory", "persist"), goal=text(1600), search=text(80),
+                   available=AVAILABLE, inventory=array(SPEC, 0, 100), persist={"type": "boolean"}),
+               "Research, decompose and compile an agent from the exact user goal. When needs_design is "
+               "returned, use the host to finish the requested design and call factory_plan.",
+               "Hedefi araştır, yetkinlikleri belirle ve çalıştırılabilir bir plan üret."),
+    "discover": (obj(("search","inventory"), goal=text(1600), search=text(80), inventory=array(SPEC, 0, 100)),
                  "Start here for any natural-language request to build an agent. Inventory local skills and "
                  "configured MCP names. Optional registry search uses one public keyword only.",
                  "Doğal dilde ajan oluşturma isteğiyle başla. Yerel becerileri ve MCP bağlantılarını tara."),
-    "plan": (obj(design=DESIGN, available=AVAILABLE),
+    "plan": (obj(("inventory",), design=DESIGN, available=AVAILABLE, inventory=array(SPEC, 0, 100)),
              "Compile a tailored design after research. Record a source and decision for skills, tools and "
              "memory. Use provider 'host' or the MCP server name. Only list actually callable tools in available. "
              "Steps have unique ids, dependencies and a single final deliverable. For JSON evidence specify required keys in fields, for text set required literal fragments in contains. Supply a workspace skill "
@@ -58,7 +71,7 @@ ACTIONS = {
                 "Planı proje becerisi olarak kur. ZIP ve akış çizimi oluştur."),
     "verify": (obj(agent=ID), "Check installed skill, design, dependencies and package against their hashes.",
                "Beceriyi, tasarımı, bağımlılıkları ve paketi doğrula."),
-    "start": (obj(agent=ID, available=AVAILABLE), "Start an installed agent with the current callable tool names. "
+    "start": (obj(("inventory",), agent=ID, available=AVAILABLE, inventory=array(SPEC, 0, 100)), "Start an installed agent with the current callable tool names. "
               "Input stays in the host. Follow the ready steps and respect gates.",
               "Kurulu ajanı erişilebilir araç adlarıyla başlat. Veriler kullanıcı aracında kalır."),
     "status": (obj(run=RUN), "Resume a run and inspect permitted steps, proof receipts and memory.",
@@ -94,6 +107,8 @@ def validate(value, schema, field="input"):
         require(isinstance(value, list) and schema["minItems"] <= len(value) <= schema["maxItems"], error)
         for index, child in enumerate(value):
             validate(child, schema["items"], f"{field}[{index}]")
+    elif kind == "integer":
+        require(type(value) is int and schema["minimum"] <= value <= schema["maximum"], error)
     elif kind == "boolean":
         require(type(value) is bool, error)
     else:
@@ -110,13 +125,7 @@ def unique(items):
     return set(values)
 
 
-def check_tools(design, available):
-    needed = {b["name"] for b in design["tools"]}
-    missing = needed - unique(available)
-    require(not missing, "MISSING_TOOL:" + ",".join(sorted(missing)))
-
-
-def compile_plan(workspace, design, available):
+def compile_plan(workspace, design, available, inventory=None):
     validate(design, DESIGN)
     require(design["agent"] != "verbhelm" and "\n" not in design["trigger"], "INVALID_AGENT")
     require({r["area"] for r in design["research"]} == {"skills", "memory", "tools"}, "RESEARCH_GAP")
@@ -125,7 +134,8 @@ def compile_plan(workspace, design, available):
             require(public_url(finding["source"]), "INVALID_SOURCE_URL")
     methods = unique(m["id"] for m in design["skills"])
     bindings = unique(b["name"] for b in design["tools"])
-    check_tools(design, available)
+    if inventory is not None:
+        resolve(design, available, inventory)
     pins = {}
     for method in design["skills"]:
         if "reuse" in method:
