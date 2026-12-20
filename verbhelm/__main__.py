@@ -60,6 +60,12 @@ def main(argv=None):
                         help=text("Local demo job database", "Yerel iş veritabanı"))
     commands = parser.add_subparsers(dest="command", required=True)
     descriptions = {
+        "connect": text("Install Verbhelm in a coding host", "Verbhelm’i kodlama aracına kur"),
+        "factory": text("Build or run a project agent via MCP or JSON", "MCP veya JSON ile proje ajanı oluştur veya çalıştır"),
+        "bind": text("Register a reviewed HTTPS MCP endpoint", "İncelenmiş HTTPS MCP sunucusu ekle"),
+        "import-skill": text("Rebuild a reviewed skill ZIP", "İncelenmiş beceri ZIP paketini kur"),
+        "approve": text("Approve one pending step", "Bekleyen adımı onayla"),
+        "forget": text("Clear project memory for an agent", "Ajanın proje belleğini temizle"),
         "studio": text("Build a standalone offline Studio page", "Çevrimdışı Stüdyo sayfası oluştur"),
         "demo": text("Run the offline demo and mutation tests", "Yerel örneği ve hata testlerini çalıştır"),
         "diff": text("Compare the 24h and 12h policies", "24 ve 12 saatlik kuralları karşılaştır"),
@@ -76,6 +82,34 @@ def main(argv=None):
         cmd = commands.add_parser(name, help=description, description=description, add_help=False,
                                   allow_abbrev=False)
         add_help(cmd, lang)
+        if name in ("factory", "connect", "bind", "approve", "forget", "import-skill"):
+            from .workspace import HOSTS
+            from .design import ACTIONS
+            cmd.add_argument("--workspace", type=Path, default=Path.cwd(),
+                             help=text("Project root", "Proje kökü"))
+            cmd.add_argument("--host", choices=tuple(HOSTS), required=name in ("connect", "bind"),
+                             default="generic", help=text("Coding assistant", "Kodlama aracı"))
+            if name in ("connect", "factory"):
+                cmd.add_argument("--registry", action="store_true",
+                                 help=text("Enable MCP registry queries and public skill listings",
+                                           "Açık MCP ve beceri dizinlerinde aramayı etkinleştir"))
+            if name in ("connect", "bind"):
+                cmd.add_argument("--preview", action="store_true", help=text("Show changes only", "Değişiklikleri göster"))
+            if name == "factory":
+                cmd.add_argument("action", choices=["serve", "schema", *ACTIONS])
+                cmd.add_argument("request", nargs="?", default="-", help=text("JSON file or stdin", "JSON dosyası veya standart girdi"))
+            if name == "bind":
+                cmd.add_argument("--server", required=True)
+                cmd.add_argument("--url", required=True)
+            if name == "import-skill":
+                cmd.add_argument("archive", type=Path)
+                cmd.add_argument("--sha256", required=True)
+            if name == "approve":
+                cmd.add_argument("run")
+                cmd.add_argument("step")
+            if name == "forget":
+                cmd.add_argument("agent")
+            continue
         if name == "studio":
             cmd.add_argument("-o", "--output", type=Path, default=Path("Verbhelm-Studio.html"))
             continue
@@ -92,7 +126,32 @@ def main(argv=None):
             cmd.add_argument("-o", "--output", type=Path, required=True, help=text("ZIP file", "ZIP dosyası"))
     args = parser.parse_args(argv)
     try:
-        if args.command == "studio":
+        if args.command in ("factory", "connect", "bind", "approve", "forget", "import-skill"):
+            from .factory import Factory
+            service = Factory(args.workspace, args.host, lang, getattr(args, "registry", False))
+            if args.command in ("connect", "bind"):
+                def configure():
+                    return service.ws.connect(lang, service.registry, args.preview, getattr(args, "server", "verbhelm"),
+                                              getattr(args, "url", None))
+                if args.preview:
+                    response = configure()
+                else:
+                    with service.ws.lock():
+                        response = configure()
+            elif args.command == "import-skill":
+                response = service.import_skill(args.archive, args.sha256)
+            elif args.command == "approve":
+                response = service.approve(args.run, args.step)
+            elif args.command == "forget":
+                response = service.forget(args.agent)
+            elif args.action == "serve":
+                serve(service)
+                return 0
+            elif args.action == "schema":
+                response = {"tools": service.tools, "instructions": service.instructions}
+            else:
+                response = service.call("factory_" + args.action, read_body(args.request))
+        elif args.command == "studio":
             from .studio import render
             if args.output.exists():
                 raise ValueError("OUTPUT_EXISTS")

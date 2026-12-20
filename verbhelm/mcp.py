@@ -9,6 +9,9 @@ from .tools.language import TAG_SCHEMA
 from .tools.contract import INPUT_SCHEMA, loads
 
 PROTOCOL = "2025-06-18"
+MODERN = "2026-07-28"
+LEGACY = ("2025-11-25", PROTOCOL, "2025-03-26", "2024-11-05")
+PREFIX = "io.modelcontextprotocol/"
 BUDGET = {"type": "integer", "minimum": 1, "maximum": 60000}
 TEXT = {"type": "string", "minLength": 1}
 TOOLS = [
@@ -100,31 +103,50 @@ class Session:
     def dispatch(self, method, params):
         if not isinstance(params, dict):
             return error(-32602, "Invalid params")
+        meta = params.get("_meta", {})
+        if not isinstance(meta, dict):
+            return error(-32602, "Invalid metadata")
+        modern = PREFIX + "protocolVersion" in meta
+        info = {"name": "verbhelm", "version": __version__}
+        guide = getattr(self.service, "instructions", "")
+        if modern:
+            version = meta[PREFIX + "protocolVersion"]
+            if version != MODERN:
+                return {"error": {"code": -32022, "message": "Unsupported protocol version",
+                                  "data": {"supported": [MODERN, *LEGACY], "requested": version}}}
+            if not all(isinstance(meta.get(PREFIX + k), dict) for k in ("clientInfo", "clientCapabilities")):
+                return error(-32602, "Missing client metadata")
+            if method == "server/discover":
+                return {"result": {"resultType": "complete", "supportedVersions": [MODERN, *LEGACY],
+                                   "_meta": {PREFIX + "serverInfo": info}, "capabilities": {"tools": {}},
+                                   "instructions": guide}}
+        extra = {"resultType": "complete", "_meta": {PREFIX + "serverInfo": info}} if modern else {}
         if method == "ping":
-            return {"result": {}}
-        if method == "initialize" and self.phase == "new":
+            return {"result": extra}
+        if not modern and method == "initialize" and self.phase == "new":
             if not (isinstance(params.get("protocolVersion"), str)
                     and isinstance(params.get("clientInfo"), dict)
                     and isinstance(params.get("capabilities"), dict)):
                 return error(-32602, "Invalid initialization")
             self.phase = "starting"
-            return {"result": {"protocolVersion": PROTOCOL, "capabilities": {"tools": {}},
-                               "serverInfo": {"name": "verbhelm", "version": __version__}}}
-        if self.phase != "ready":
+            version = params["protocolVersion"]
+            return {"result": {"protocolVersion": version if version in LEGACY else LEGACY[0],
+                               "capabilities": {"tools": {}}, "serverInfo": info, "instructions": guide}}
+        if not modern and self.phase != "ready":
             return error(-32002, "Initialize first")
+        tools = getattr(self.service, "tools", TOOLS)
         if method == "tools/list":
-            tools = TOOLS
-            if self.service.lang == "tr":
+            if tools is TOOLS and self.service.lang == "tr":
                 tools = [dict(t, description=TR_DESCRIPTIONS[t["name"]]) for t in TOOLS]
-            return {"result": {"tools": tools}}
+            return {"result": {**extra, "tools": tools}}
         if method != "tools/call":
             return error(-32601, "Method not found")
         name = params.get("name")
         args = params.get("arguments", {})
-        if name not in [t["name"] for t in TOOLS] or not isinstance(args, dict):
+        if name not in [t["name"] for t in tools] or not isinstance(args, dict):
             return error(-32602, "Invalid tool or arguments")
         result = self.service.call(name, args)
-        return {"result": {"content": [{"type": "text", "text": json.dumps(result)}],
+        return {"result": {**extra, "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}],
                            "structuredContent": result,
                            "isError": result["status"] in ("blocked", "retryable")}}
 
@@ -132,14 +154,15 @@ class Session:
 def serve(service):
     session = Session(service)
     stream = sys.stdin.buffer
+    limit = 262144 if hasattr(service, "tools") else 65536
     while True:
-        line = stream.readline(65537)
+        line = stream.readline(limit + 1)
         if not line:
             break
         try:
-            if len(line) > 65536:
+            if len(line) > limit:
                 while line and not line.endswith(b"\n"):
-                    line = stream.readline(65537)
+                    line = stream.readline(limit + 1)
                 raise ValueError("too long")
             result = session.handle(loads(line.decode("utf-8")))
         except (ValueError, RecursionError):

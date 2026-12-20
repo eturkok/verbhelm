@@ -1,0 +1,232 @@
+"""Headless factory. The coding host reasons and calls tools. This module owns local state."""
+import concurrent.futures
+import http.client
+import re
+import urllib.request
+import uuid
+
+from .design import ACTIONS, GUIDE, ID, RUN, check_tools, compile_plan, tools, unique, validate
+from .forge import flow, read_plan, verify
+from .tools.contract import loads
+from .workspace import SLUG, Workspace, atomic, digest, encode, public_url, regular, require
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def metadata(url):
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    with urllib.request.build_opener(NoRedirect).open(request, timeout=6) as response:
+        require(response.status == 200, "REGISTRY_UNAVAILABLE")
+        body = response.read(524289)
+    require(len(body) <= 524288, "REGISTRY_TOO_LARGE")
+    return loads(body.decode())
+
+
+def search_skills(repo, folder, keyword):
+    """Only fetch listings. Construct links from fixed origins and checked directory names."""
+    try:
+        entries = metadata(f"https://api.github.com/repos/{repo}/contents/{folder}")
+        require(isinstance(entries, list), "REGISTRY_FORMAT")
+        hits = []
+        for item in entries:
+            if not isinstance(item, dict) or item.get("type") != "dir":
+                continue
+            name, sha = item.get("name"), item.get("sha")
+            if (isinstance(name, str) and re.fullmatch(SLUG, name) and len(name) <= 64
+                    and isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{40}", sha)
+                    and keyword.lower() in name):
+                hits.append({"name": name, "tree": sha,
+                             "source": f"https://github.com/{repo}/tree/main/{folder}/{name}"})
+        return {"source": repo, "status": "untrusted_metadata", "candidates": hits[:12]}
+    except (OSError, http.client.HTTPException, ValueError, RecursionError):
+        return {"source": repo, "status": "unavailable", "candidates": []}
+
+
+def search_registry(keyword):
+    """Read public metadata only. No redirects, packages, credentials, or project content."""
+    url = f"https://registry.modelcontextprotocol.io/v0.1/servers?version=latest&limit=10&search={keyword}"
+    try:
+        data = metadata(url)
+        require(isinstance(data, dict) and isinstance(data.get("servers"), list), "REGISTRY_FORMAT")
+        candidates = []
+        for record in data["servers"][:10]:
+            server = record.get("server") if isinstance(record, dict) else None
+            if isinstance(server, dict) and isinstance(server.get("name"), str):
+                candidates.append({k: server[k][:240] for k in ("name", "version", "description")
+                                   if isinstance(server.get(k), str)})
+        return {"status": "untrusted_metadata", "candidates": candidates}
+    except (OSError, http.client.HTTPException, ValueError, RecursionError):
+        return {"status": "unavailable", "candidates": []}
+
+
+def evidence_hash(ws, step, raw):
+    kind = step["evidence"]
+    require(all(token in raw for token in step.get("contains", [])), "MISSING_REQUIRED_TEXT")
+    if kind == "file":
+        content = regular(ws.path(raw), 8388608)
+        require(content, "EMPTY_EVIDENCE")
+        return digest(content)
+    if kind == "json":
+        value = loads(raw)
+        require(isinstance(value, dict) and value, "OBJECT_EVIDENCE_REQUIRED")
+        require(all(key in value and value[key] not in (None, "", [], {}) for key in step.get("fields", [])),
+                "MISSING_EVIDENCE_FIELD")
+        return digest(encode(value))
+    if kind == "https":
+        require(public_url(raw), "HTTPS_EVIDENCE_REQUIRED")
+    return digest(raw.encode())
+
+
+class Factory:
+    def __init__(self, directory, host="generic", lang="en", registry=False):
+        self.ws = Workspace(directory, host)
+        self.lang, self.registry = lang, registry
+        self.tools = tools(lang)
+        self.instructions = GUIDE + (" Explain results in Turkish." if lang == "tr" else "")
+
+    def call(self, name, args):
+        action = name[len("factory_"):]
+        try:
+            require(name.startswith("factory_") and action in ACTIONS, "UNKNOWN_ACTION")
+            validate(args, ACTIONS[action][0])
+            if action == "discover":
+                result = {"status": "discovered", "host": self.ws.host, "goal": args["goal"],
+                          "inventory": self.ws.inventory(), "next": self.instructions,
+                          "registry": {"status": "idle" if self.registry else "disabled"}}
+                if args.get("search") and self.registry:
+                    keyword = args["search"]
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                        jobs = [pool.submit(search_skills, repo, folder, keyword)
+                                for repo, folder in (("anthropics/skills", "skills"),
+                                                     ("openai/skills", "skills/.curated"))]
+                        result["registry"] = search_registry(keyword)
+                        result["skill_catalogs"] = [job.result() for job in jobs]
+                return result
+            with self.ws.lock():
+                return self.dispatch(action, args)
+        except (OSError, RecursionError):
+            return {"status": "blocked", "reason": "WORKSPACE_IO_OR_DEPTH_ERROR"}
+        except ValueError as e:
+            return {"status": "blocked", "reason": str(e) if str(e).split(":")[0].isupper() else "INVALID_DATA"}
+
+    def dispatch(self, action, args):
+        ws = self.ws
+        if action == "plan":
+            plan = compile_plan(ws, args["design"], args["available"])
+            raw = encode(plan)
+            token = digest(raw)
+            path = ws.path(f".verbhelm/plans/{token}.json")
+            if path.exists():
+                require(regular(path) == raw, "PLAN_DRIFT")
+            else:
+                atomic(path, raw)
+            return {"status": "planned", "plan": token, "agent": args["design"]["agent"],
+                    "levels": plan["levels"], "approval_steps": plan["gates"], "flow": flow(plan),
+                    "memory": args["design"]["memory"], "bindings": args["design"]["tools"],
+                    "next": "Review sources, scope and effects before factory_install."}
+        if action == "install":
+            token = args["plan"]
+            agent = read_plan(ws, f".verbhelm/plans/{token}.json", token)["design"]["agent"]
+            return verify(ws, agent, token)[1]
+        if action == "verify":
+            return verify(ws, args["agent"])[1]
+        if action == "start":
+            plan, report = verify(ws, args["agent"])
+            check_tools(plan["design"], args["available"])
+            run = uuid.uuid4().hex
+            state = {"agent": args["agent"], "run": run, "plan": report["plan"], "proof": {},
+                     "approved": [], "notes": []}
+            path = ws.path(f".verbhelm/runs/{run}.json")
+        else:
+            run = args["run"]
+            path = ws.path(f".verbhelm/runs/{run}.json")
+            state = loads(regular(path).decode())
+            require(isinstance(state, dict) and state.get("run") == run, "INVALID_STATE")
+            validate(state.get("agent"), ID)
+            plan, report = verify(ws, state["agent"])
+            require(state.get("plan") == report["plan"], "RUN_PLAN_MISMATCH")
+            require(isinstance(state.get("proof"), dict) and isinstance(state.get("approved"), list)
+                    and isinstance(state.get("notes"), list), "INVALID_STATE")
+        design = plan["design"]
+        mode = design["memory"]["mode"]
+        memory = ws.path(f".verbhelm/memory/{state['plan']}.json")
+        previous = []
+        if mode == "project" and memory.exists():
+            previous = loads(regular(memory).decode())
+            require(isinstance(previous, list) and all(isinstance(n, str) for n in previous), "INVALID_MEMORY")
+        steps = {s["id"]: s for s in design["steps"]}
+        complete = state["proof"]
+        require(complete.keys() <= steps.keys(), "INVALID_STATE")
+
+        def ready():
+            return [k for k, s in steps.items() if k not in complete and set(s["after"]) <= complete.keys()]
+
+        def gated(key):
+            return key in plan["gates"] and key not in state["approved"]
+
+        if action == "approve":
+            k = args["step"]
+            require(k in ready() and gated(k), "NOT_A_PENDING_GATE")
+            state["approved"].append(k)
+        if action == "advance":
+            k = args["step"]
+            require(k in steps, "UNKNOWN_STEP")
+            step = steps[k]
+            require(k in ready() or k in complete, "DEPENDENCY_PENDING")
+            require(not gated(k), "APPROVAL_REQUIRED")
+            if not args["passed"]:
+                require(k not in complete, "REPLAY_CONFLICT")
+                return {"status": "blocked", "reason": "CHECK_FAILED", "fallback": step["fallback"], "run": run}
+            require(unique(args["used"]) == set(step["tools"]), "TOOL_SET_MISMATCH")
+            note = args.get("note")
+            require(not note or mode != "none", "MEMORY_DISABLED")
+            receipt = {"sha256": evidence_hash(ws, step, args["evidence"]),
+                       "used": sorted(args["used"]), "check": "host_passed",
+                       "note_hash": digest(note.encode()) if note else None}
+            if k in complete:
+                require(complete[k] == receipt, "REPLAY_CONFLICT")
+            else:
+                complete[k] = receipt
+                if note:
+                    state["notes"].append(note)
+        pending = ready()
+        finished = len(complete) == len(steps)
+        if finished and mode == "project" and state["notes"]:
+            previous = list(dict.fromkeys(previous + state["notes"]))[-12:]
+            atomic(memory, encode(previous))
+        if finished:
+            state["notes"] = []
+        if action != "status":
+            atomic(path, encode(state))
+        methods = {m["id"]: m for m in design["skills"]}
+        open_steps = [dict(steps[k], method=methods[steps[k]["skill"]]) for k in pending if not gated(k)]
+        waiting = [{"step": k, "action": steps[k]["action"], "tools": steps[k]["tools"],
+                    "approval": f"verbhelm approve {run} {k} --host {ws.host}"} for k in pending if gated(k)]
+        return {"status": "completed" if finished else ("ready" if open_steps else "awaiting_approval"),
+                "run": run, "plan": state["plan"], "agent": state["agent"], "ready": open_steps,
+                "waiting": waiting, "proof": complete, "memory": previous + state["notes"],
+                "memory_policy": design["memory"], "deliverable": design["deliverable"]}
+
+    def import_skill(self, archive, sha256):
+        from .forge import inspect_package
+        with self.ws.lock():
+            design = inspect_package(self.ws, archive, sha256)
+            args = {"design": design, "available": [b["name"] for b in design["tools"]]}
+            planned = self.dispatch("plan", args)
+            return self.dispatch("install", {"plan": planned["plan"]})
+
+    def approve(self, run, step):
+        validate(run, RUN)
+        validate(step, ID)
+        with self.ws.lock():
+            return self.dispatch("approve", {"run": run, "step": step})
+
+    def forget(self, agent):
+        validate(agent, ID)
+        with self.ws.lock():
+            _, report = verify(self.ws, agent)
+            self.ws.path(f".verbhelm/memory/{report['plan']}.json").unlink(missing_ok=True)
+            return {"status": "cleared", "agent": agent}

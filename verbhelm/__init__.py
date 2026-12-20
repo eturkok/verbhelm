@@ -1,3 +1,3 @@
-"""Verbhelm compiles and verifies read-only agent harnesses."""
+"""Build and verify project agents inside a coding assistant."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
