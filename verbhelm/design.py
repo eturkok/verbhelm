@@ -39,10 +39,11 @@ def number(lo, hi):
 SPEC = obj(("scope", "cost", "reliability"), name=TOOL, provider=TOOL, arguments=array(TOOL), scope=TOOL,
            effect=choice("read", "write", "external"), capability=text(128), cost=number(0, 100000),
            reliability=number(0, 100))
-BINDING = obj(("capability", "arguments", "scope"), capability=text(128), arguments=array(TOOL), scope=TOOL, name=TOOL, provider=TOOL, effect=choice("read", "write", "external"), purpose=text())
+BINDING = obj(("capability", "arguments", "scope", "adapter"), adapter={"type":"boolean"}, capability=text(128), arguments=array(TOOL), scope=TOOL, name=TOOL, provider=TOOL, effect=choice("read", "write", "external"), purpose=text())
 METHOD = obj(("reuse",), id=ID, instructions=text(2400), reuse=text(160))
 FINDING = obj(area=choice("skills", "tools", "memory"), source=text(), decision=text(900))
-STEP = obj(("fields", "contains"), fields=array(text(80), 1), contains=array(text(100), 1),
+STEP = obj(("fields", "contains", "source", "operation"), source=text(180),
+           operation=choice("text", "csv", "json", "headings"), fields=array(text(80), 1), contains=array(text(100), 1),
            id=ID, title=text(72), after=array(ID), skill=ID, tools=array(TOOL),
            action=text(1200), check=text(700), evidence=choice("text", "json", "file", "https"),
            fallback=text(700))
@@ -52,7 +53,7 @@ DESIGN = obj(agent=ID, goal=text(1600), trigger=text(), inputs=text(), deliverab
              steps=array(STEP, 1, 24))
 AVAILABLE = array(TOOL, 0, 100)
 ACTIONS = {
-    "create": (obj(("search", "inventory", "persist"), goal=text(1600), search=text(80),
+    "create": (obj(("source","agent","search", "inventory", "persist"), source=text(180), agent=ID, goal=text(1600), search=text(80),
                    available=AVAILABLE, inventory=array(SPEC, 0, 100), persist={"type": "boolean"}),
                "Research, decompose and compile an agent from the exact user goal. When needs_design is "
                "returned, use the host to finish the requested design and call factory_plan.",
@@ -71,7 +72,10 @@ ACTIONS = {
                 "Planı proje becerisi olarak kur. ZIP ve akış çizimi oluştur."),
     "verify": (obj(agent=ID), "Check installed skill, design, dependencies and package against their hashes.",
                "Beceriyi, tasarımı, bağımlılıkları ve paketi doğrula."),
-    "start": (obj(("inventory",), agent=ID, available=AVAILABLE, inventory=array(SPEC, 0, 100)), "Start an installed agent with the current callable tool names. "
+    "invoke": (obj(("expected",), expected=HASH, run=RUN, step=ID),
+               "Run the generated read-only MCP adapter for a ready step. Use the returned sha256 in JSON evidence.",
+               "Hazır adım için üretilen salt okunur MCP aracını çalıştır."),
+    "start": (obj(("inventory","expected"), expected=HASH, agent=ID, available=AVAILABLE, inventory=array(SPEC, 0, 100)), "Start an installed agent with the current callable tool names. "
               "Input stays in the host. Follow the ready steps and respect gates.",
               "Kurulu ajanı erişilebilir araç adlarıyla başlat. Veriler kullanıcı aracında kalır."),
     "status": (obj(run=RUN), "Resume a run and inspect permitted steps, proof receipts and memory.",
@@ -150,6 +154,15 @@ def compile_plan(workspace, design, available, inventory=None):
                 and step["skill"] in methods, "UNBOUND_DEPENDENCY")
         require(("fields" not in step or step["evidence"] == "json")
                 and ("contains" not in step or step["evidence"] == "text"), "INCOMPATIBLE_EVIDENCE_RULE")
+        require(("source" in step) == ("operation" in step), "INCOMPLETE_ADAPTER")
+        if "source" in step:
+            from .adapters import safe_source
+            workspace.path(safe_source(step["source"]))
+            require(step["evidence"] == "json" and len(step["tools"]) == 1
+                    and effects[step["tools"][0]] == "read", "INVALID_ADAPTER")
+        for binding in design["tools"]:
+            if binding["name"] in step["tools"] and binding.get("adapter"):
+                require("source" in step and binding["provider"] == "verbhelm", "INVALID_ADAPTER_TOOL")
         used.update(step["tools"])
         linked.add(step["skill"])
         parents.update(step["after"])

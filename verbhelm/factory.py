@@ -4,6 +4,7 @@ import http.client
 import re
 import urllib.request
 from urllib.parse import quote
+from .adapters import check_observations, observe, source_design
 from .intelligence import configured, rank, resolve, synthesize, terms
 import uuid
 
@@ -99,7 +100,12 @@ class Factory:
                 research = self.call("factory_discover", search)
                 if research["status"] != "discovered":
                     return research
-                draft = synthesize(self, args, research)
+                if "source" in args:
+                    require(args.get("agent"), "AGENT_ID_REQUIRED")
+                    draft = {"status": "designed", "strategy": "local-source",
+                             "design": source_design(args["goal"], args["source"], args["agent"])}
+                else:
+                    draft = synthesize(self, args, research)
                 if draft["status"] != "designed":
                     return draft
                 proposal = {"design": draft["design"], "available": args["available"],
@@ -167,6 +173,7 @@ class Factory:
             require(state.get("plan") == report["plan"], "RUN_PLAN_MISMATCH")
             require(isinstance(state.get("proof"), dict) and isinstance(state.get("approved"), list)
                     and isinstance(state.get("notes"), list), "INVALID_STATE")
+        require(args.get("expected", report["plan"]) == report["plan"], "PLAN_MISMATCH")
         design = plan["design"]
         mode = design["memory"]["mode"]
         memory = ws.path(f".verbhelm/memory/{state['plan']}.json")
@@ -175,6 +182,7 @@ class Factory:
             previous = loads(regular(memory).decode())
             require(isinstance(previous, list) and all(isinstance(n, str) for n in previous), "INVALID_MEMORY")
         steps = {s["id"]: s for s in design["steps"]}
+        check_observations(ws, state, steps)
         complete = state["proof"]
         require(complete.keys() <= steps.keys(), "INVALID_STATE")
 
@@ -184,6 +192,13 @@ class Factory:
         def gated(key):
             return key in plan["gates"] and key not in state["approved"]
 
+        if action == "invoke":
+            k = args["step"]
+            require(k in ready() and not gated(k) and "source" in steps[k], "ADAPTER_NOT_READY")
+            result = observe(ws, steps[k])
+            state.setdefault("observations", {})[k] = {key: value for key, value in result.items() if key != "result"}
+            atomic(path, encode(state))
+            return dict(result, status="observed", step=k, run=run)
         if action == "approve":
             k = args["step"]
             require(k in ready() and gated(k), "NOT_A_PENDING_GATE")
@@ -203,6 +218,11 @@ class Factory:
             receipt = {"sha256": evidence_hash(ws, step, args["evidence"]),
                        "used": sorted(args["used"]), "check": "host_passed",
                        "note_hash": digest(note.encode()) if note else None}
+            if "source" in step:
+                seen = state.get("observations", {}).get(k)
+                require(seen, "TOOL_OBSERVATION_REQUIRED")
+                require(loads(args["evidence"]).get("sha256") == seen["sha256"], "SOURCE_PROOF_MISMATCH")
+                receipt["observation"] = seen
             if k in complete:
                 require(complete[k] == receipt, "REPLAY_CONFLICT")
             else:

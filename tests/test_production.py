@@ -70,3 +70,40 @@ class Product(unittest.TestCase):
                 patch("verbhelm.intelligence.generate", return_value=(bad, 60)):
             result = self.call("create", goal=self.d["goal"], available=["read_file"])
             self.assertEqual(result["reason"], "MEMORY_CONSENT_REQUIRED")
+
+    def test_missing_source_does_not_pass_and_changes_invalidate_receipt(self):
+        built = self.install()
+        run = self.call("start", agent=built["agent"], available=["filesystem.read_text_file"])["run"]
+        args = dict(run=run, step="select", passed=True, used=["filesystem.read_text_file"])
+        result = self.call("advance", evidence='{"note":"No source reviewed"}', **args)
+        self.assertEqual(result["reason"], "TOOL_OBSERVATION_REQUIRED")
+        self.assertEqual(self.call("invoke", run=run, step="select")["reason"], "SOURCE_MISSING")
+        source = self.root / "CHANGELOG.md"
+        source.write_text("Version 4.0")
+        obs = self.call("invoke", run=run, step="select")
+        self.assertEqual(self.call("advance", evidence='{"sha256":"x"}', **args)["reason"], "SOURCE_PROOF_MISMATCH")
+        self.assertEqual(self.call("advance", evidence=json.dumps({"sha256": obs["sha256"]}), **args)["status"], "ready")
+        source.write_text("Version 4.1")
+        self.assertEqual(self.call("status", run=run)["reason"], "SOURCE_CHANGED")
+
+    def local(self, name="table-review"):
+        (self.root / "inputs").mkdir(exist_ok=True)
+        (self.root / "inputs/data.csv").write_text("sku,unit\na,10\nb,\n")
+        result = self.call("create", agent=name, source="inputs/data.csv",
+                           goal="Eksik değerleri raporla", available=[])
+        self.assertEqual(result["status"], "planned", result)
+        return result
+
+    def test_generated_agent_mcp_reads_only_declared_input(self):
+        from verbhelm.adapters import AgentServer
+        plan = self.local()
+        self.call("install", plan=plan["plan"])
+        server = AgentServer(self.factory, plan["agent"])
+        self.assertEqual(server.call("begin", {"agent": "foreign", "available": []})["status"], "blocked")
+        started = server.call("begin", {"agent": plan["agent"], "available": []})
+        args = {"run": started["run"]}
+        self.assertEqual(server.call("inspect_input", args)["result"]["missing"]["unit"], 1)
+        self.assertEqual(server.call("inspect_input", dict(args, path="evil"))["status"], "blocked")
+        for path in ("../private", "inputs/../README.md", "inputs/.env", "inputs/key.pem"):
+            self.assertEqual(self.call("create", goal="read", agent="reader", source=path,
+                                       available=[])["status"], "blocked")

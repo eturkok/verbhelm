@@ -39,12 +39,21 @@ class FactoryTests(unittest.TestCase):
         return out
 
     def start(self):
-        return self.call("start", agent=self.agent, available=["read_file"])
+        state = self.call("start", agent=self.agent, available=["read_file"])
+        if state["status"] == "ready":
+            (self.root / "CHANGELOG.md").write_text("# 2.1")
+            self.observed = self.call("invoke", run=state["run"], step="select")["sha256"]
+        return state
 
     def advance(self, run, step="select", **changes):
         body = {"step": step, "run": run, "used": ["read_file"] if step == "select" else [],
                 "evidence": '{"source":"release notes"}', "passed": True}
-        return self.call("advance", **dict(body, **changes))
+        body.update(changes)
+        if step == "select" and hasattr(self, "observed"):
+            value = json.loads(body["evidence"])
+            if isinstance(value, dict):
+                body["evidence"] = json.dumps(dict(value, sha256=self.observed))
+        return self.call("advance", **body)
 
     def test_stdio_end_to_end(self):
         result = subprocess.check_output([sys.executable, "examples/factory_client.py"], timeout=20)
@@ -234,6 +243,8 @@ class FactoryTests(unittest.TestCase):
     def test_no_memory_approval_file_and_https(self):
         self.design["memory"]["mode"] = "none"
         self.design["tools"][0].update(effect="external", provider="remote")
+        for key in ("source", "operation"):
+            del self.design["steps"][0][key]
         self.design["steps"][0]["evidence"] = "file"
         self.design["steps"][1]["evidence"] = "https"
         self.install()

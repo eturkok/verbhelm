@@ -96,6 +96,7 @@ def main(argv=None):
             if name in ("connect", "bind"):
                 cmd.add_argument("--preview", action="store_true", help=text("Show changes only", "Değişiklikleri göster"))
             if name == "factory":
+                cmd.add_argument("--agent", help=text("Serve one compiled agent", "Tek ajanı sun"))
                 cmd.add_argument("action", choices=["serve", "schema", *ACTIONS])
                 cmd.add_argument("request", nargs="?", default="-", help=text("JSON file or stdin", "JSON dosyası veya standart girdi"))
             if name == "bind":
@@ -145,6 +146,9 @@ def main(argv=None):
             elif args.command == "forget":
                 response = service.forget(args.agent)
             elif args.action == "serve":
+                if args.agent:
+                    from .adapters import AgentServer
+                    service = AgentServer(service, args.agent)
                 serve(service)
                 return 0
             elif args.action == "schema":

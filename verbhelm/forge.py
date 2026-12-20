@@ -98,6 +98,16 @@ Use short sanitized notes only within the memory policy. Return the final delive
         checks.append({k: step[k] for k in ("id", "check", "evidence", "fallback", "fields", "contains")
                        if k in step})
     files["acceptance.json"] = encode(checks)
+    from .adapters import generated, manifests
+    if generated(d):
+        files["mcp.json"] = encode(manifests(plan))
+        skill = skill.replace("## Workflow", """## Observed tools
+
+For each ready step with a source, call factory_invoke with run and step first.
+Submit the actual sha256 field as part of the JSON evidence. Respect the returned bindings.
+If observation fails, stop. The agent-scoped stdio tools in mcp.json expose the same reads.
+
+## Workflow""")
     files["SKILL.md"] = skill.encode()
     files["manifest.json"] = encode({"plan": ref, "files": {k: digest(v) for k, v in files.items()}})
     return files
