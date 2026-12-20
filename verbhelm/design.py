@@ -82,7 +82,11 @@ ACTIONS = {
     "start": (obj(("inventory","expected"), expected=HASH, agent=ID, available=AVAILABLE, inventory=array(SPEC, 0, 100)), "Start an installed agent with the current callable tool names. "
               "Input stays in the host. Follow the ready steps and respect gates.",
               "Kurulu ajanı erişilebilir araç adlarıyla başlat. Veriler kullanıcı aracında kalır."),
-    "execute": (obj(("max_tokens","available","inventory"), agent=ID, engine=choice("profile","model"),
+    "evaluate": (obj(("cases",), agent=ID, cases=array(obj(step=ID, value=text(4096),
+                 accept={"type":"boolean"}), 0, 50)), "Run generated golden, negative, boundary and regression tests.",
+                 "Üretilen başarı, hata, sınır ve regresyon testlerini çalıştır."),
+    "execute": (obj(("max_tokens","available","inventory","judge","repairs"),
+                    judge={"type":"boolean"}, repairs=number(0, 2), agent=ID, engine=choice("profile","model"),
                     available=AVAILABLE, inventory=array(SPEC,0,100), max_tokens=number(64,65536)),
                 "Run the verified graph. Profile returns only observed source metrics. Model uses configured "
                 "workers. Host-only tools and approval gates produce a handoff.",

@@ -158,6 +158,9 @@ class Factory:
             token = args["plan"]
             agent = read_plan(ws, f".verbhelm/plans/{token}.json", token)["design"]["agent"]
             return verify(ws, agent, token)[1]
+        if action == "evaluate":
+            from .quality import benchmark
+            return benchmark(ws, args["agent"], args.get("cases", []))
         if action == "verify":
             return verify(ws, args["agent"])[1]
         if action == "recall":
@@ -224,6 +227,12 @@ class Factory:
             receipt = {"sha256": evidence_hash(ws, step, args["evidence"]),
                        "used": sorted(args["used"]), "check": "host_passed",
                        "note_hash": digest(note.encode()) if note else None}
+            if step["evidence"] == "text":
+                body = args["evidence"]
+                for obs in state.get("observations", {}).values():
+                    body = body.replace(obs["source"], "")
+                require(body.strip() and body.strip().lower() not in ("ok", "done", "text", "evidence"),
+                        "INCOMPLETE_ANSWER")
             if "source" in step:
                 seen = state.get("observations", {}).get(k)
                 require(seen, "TOOL_OBSERVATION_REQUIRED")
@@ -237,7 +246,9 @@ class Factory:
                     state["notes"].append(note)
         pending = ready()
         finished = len(complete) == len(steps)
-        if finished and mode == "project" and state["notes"]:
+        unobserved = [name for name in complete if steps[name]["tools"] and "observation" not in complete[name]]
+        accepted = finished and not unobserved and bool(state.get("observations"))
+        if accepted and mode == "project" and state["notes"]:
             memory.save(state["notes"])
             previous = memory.recall(lookup)
         if finished:
@@ -248,7 +259,9 @@ class Factory:
         open_steps = [dict(steps[k], role=architecture(plan)["roles"][k], method=methods[steps[k]["skill"]]) for k in pending if not gated(k)]
         waiting = [{"step": k, "action": steps[k]["action"], "tools": steps[k]["tools"],
                     "approval": f"verbhelm approve {run} {k} --host {ws.host}"} for k in pending if gated(k)]
-        return {"status": "completed" if finished else ("ready" if open_steps else "awaiting_approval"),
+        return {"status": ("completed" if accepted else "needs_review") if finished else
+                ("ready" if open_steps else "awaiting_approval"), "unobserved_tools_at": unobserved,
+                "assurance": "source_and_contract" if accepted else "host_reported" if finished else "pending",
                 "run": run, "plan": state["plan"], "agent": state["agent"], "bindings": state["bindings"], "ready": open_steps,
                 "waiting": waiting, "proof": complete, "memory": previous + state["notes"],
                 "memory_policy": design["memory"], "deliverable": design["deliverable"]}

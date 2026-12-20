@@ -187,7 +187,7 @@ def main(argv=None):
     except (OSError, ValueError, subprocess.SubprocessError, RecursionError) as exc:
         response = {"status": "blocked", "reason": str(exc)}
     print(json.dumps(response, ensure_ascii=False, indent=2, allow_nan=False))
-    return 2 if response.get("status") in ("blocked", "needs_input", "retryable") else 0
+    return 2 if response.get("status") in ("blocked", "needs_input", "retryable", "failed", "needs_review") else 0
 
 
 if __name__ == "__main__":

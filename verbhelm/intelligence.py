@@ -51,8 +51,15 @@ def request(role, body):
 
 
 def generate(role, instruction, payload, limit=4096):
+    response_format = {"type": "json_object"}
+    if role == "JUDGE" and os.getenv("VERBHELM_JUDGE_STRICT") == "1":
+        response_format = {"type": "json_schema", "json_schema": {"name": "verdict", "strict": True,
+                           "schema": {"type": "object", "additionalProperties": False,
+                                      "properties": {"pass": {"type": "boolean"}, "score": {"type": "integer"},
+                                                     "reason": {"type": "string"}},
+                                      "required": ["pass", "score", "reason"]}}}
     reply = request(role, {"temperature": 0, "max_tokens": limit,
-                           "response_format": {"type": "json_object"},
+                           "response_format": response_format,
                            "messages": [{"role": "system", "content": instruction},
                                         {"role": "user", "content": encode(payload).decode()}]})
     try:

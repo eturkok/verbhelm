@@ -175,3 +175,45 @@ class Product(unittest.TestCase):
             low = self.call("execute", agent=self.d["agent"], engine="model",
                             available=["read_file"], max_tokens=75)
             self.assertEqual(low["reason"], "TOKEN_BUDGET")
+
+    def test_golden_negative_and_regression_cases(self):
+        built = self.install()
+        result = self.call("evaluate", agent=built["agent"])
+        self.assertEqual(result["status"], "passed")
+        self.assertGreaterEqual(result["total"], 15)
+        failure = self.call("evaluate", agent=built["agent"],
+                            cases=[dict(step="compose", value="Unsupported claim", accept=False)])
+        self.assertEqual(failure["status"], "failed")
+        self.assertEqual(failure["failures"][0]["case"], "regression")
+
+    def test_repair_uses_new_evidence_and_bad_judgment_never_passes(self):
+        plan = self.local()
+        self.call("install", plan=plan["plan"])
+        args = dict(agent=plan["agent"], engine="model", judge=True)
+        workers = [({"evidence": v}, 10) for v in ("inputs/data.csv", "No gaps", "One missing unit")]
+        decisions = [({"pass":False, "score":20, "reason":"Missing count"}, 5),
+                     ({"pass":True, "score":94, "reason":"Count verified"}, 5)]
+        with patch("verbhelm.orchestrate.configured", return_value=True), \
+                patch("verbhelm.quality.configured", return_value=True), \
+                patch("verbhelm.orchestrate.generate", side_effect=workers), \
+                patch("verbhelm.quality.generate", side_effect=decisions):
+            result = self.call("execute", **args)
+            self.assertEqual(result["status"], "completed", result)
+            self.assertEqual(len(result["trace"][-1]["attempts"]), 3)
+            self.assertIn("One missing unit", result["output"])
+        with patch("verbhelm.orchestrate.configured", return_value=True), \
+                patch("verbhelm.quality.configured", return_value=True), \
+                patch("verbhelm.orchestrate.generate", return_value=({"evidence":"wrong"}, 5)), \
+                patch("verbhelm.quality.generate", return_value=({"pass":"yes"}, 2)):
+            self.assertEqual(self.call("execute", **args)["reason"], "INVALID_JUDGE_VERDICT")
+
+    def test_unobserved_host_claims_require_review(self):
+        self.d["steps"][0].pop("source")
+        self.d["steps"][0].pop("operation")
+        self.install()
+        result = self.call("start", agent=self.d["agent"], available=["read_file"])
+        for step in self.d["steps"]:
+            result = self.call("advance", run=result["run"], step=step["id"], passed=True,
+                               used=step["tools"], evidence='{"host":"claim"}')
+        self.assertEqual(result["status"], "needs_review")
+        self.assertEqual(result["unobserved_tools_at"], ["select"])

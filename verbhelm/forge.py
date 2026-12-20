@@ -109,6 +109,8 @@ If observation fails, stop. The agent-scoped stdio tools in mcp.json expose the 
 
 ## Workflow""")
     if "team" in d or generated(d):
+        from .quality import cases
+        files["golden.json"] = encode(cases(plan))
         from .orchestrate import architecture
         team = architecture(plan)
         files["roles.json"] = encode(team)
@@ -181,6 +183,9 @@ def verify(ws, agent, install=None):
     else:
         plan = read_plan(ws, folder + "/plan.json")
     require(plan["design"]["agent"] == agent, "AGENT_MISMATCH")
+    if install:
+        from .quality import cases, exercise
+        require(all(c["passed"] for c in exercise(plan, cases(plan))), "GENERATED_CHECKS_FAILED")
     files = render(plan)
     payload = archive(agent, files)
     ref = digest(encode(plan))

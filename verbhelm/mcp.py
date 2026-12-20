@@ -150,7 +150,7 @@ class Session:
         result = self.service.call(name, args)
         return {"result": {**extra, "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}],
                            "structuredContent": result,
-                           "isError": result["status"] in ("blocked", "retryable")}}
+                           "isError": result["status"] in ("blocked", "retryable", "failed")}}
 
 
 def serve(service):
