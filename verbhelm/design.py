@@ -49,7 +49,10 @@ STEP = obj(("fields", "contains", "source", "operation"), source=text(180),
            fallback=text(700))
 DESIGN = obj(agent=ID, goal=text(1600), trigger=text(), inputs=text(), deliverable=text(),
              research=array(FINDING, 3, 18), skills=array(METHOD, 1), tools=array(BINDING, 0, 24),
-             memory=obj(mode=choice("none", "run", "project"), policy=text()),
+             memory=obj(("kind", "limit", "ttl", "budget", "group"), mode=choice("none", "run", "project"),
+                        kind=choice("episodic", "semantic", "procedural", "vector", "shared"),
+                        limit=number(1, 100), ttl=number(1, 31536000), budget=number(64, 8000),
+                        group=ID, policy=text()),
              steps=array(STEP, 1, 24))
 AVAILABLE = array(TOOL, 0, 100)
 ACTIONS = {
@@ -78,6 +81,8 @@ ACTIONS = {
     "start": (obj(("inventory","expected"), expected=HASH, agent=ID, available=AVAILABLE, inventory=array(SPEC, 0, 100)), "Start an installed agent with the current callable tool names. "
               "Input stays in the host. Follow the ready steps and respect gates.",
               "Kurulu ajanı erişilebilir araç adlarıyla başlat. Veriler kullanıcı aracında kalır."),
+    "recall": (obj(agent=ID, query=text(1000)), "Retrieve bounded notes relevant to the task.",
+               "Görevle ilgili izinli bellek kayıtlarını getir."),
     "status": (obj(run=RUN), "Resume a run and inspect permitted steps, proof receipts and memory.",
                "Çalışmayı sürdür, adımları, kanıt kayıtlarını ve belleği getir."),
     "advance": (obj(("note",), run=RUN, step=ID, evidence=text(4096), passed={"type": "boolean"},
@@ -136,6 +141,9 @@ def compile_plan(workspace, design, available, inventory=None):
     for finding in design["research"]:
         if "://" in finding["source"]:
             require(public_url(finding["source"]), "INVALID_SOURCE_URL")
+    memory = design["memory"]
+    require(memory["mode"] == "project" or not memory.keys() - {"mode", "policy"}, "MEMORY_SCOPE_MISMATCH")
+    require((memory.get("kind") == "shared") == ("group" in memory), "SHARED_GROUP_REQUIRED")
     methods = unique(m["id"] for m in design["skills"])
     bindings = unique(b["name"] for b in design["tools"])
     if inventory is not None:

@@ -4,6 +4,7 @@ import http.client
 import re
 import urllib.request
 from urllib.parse import quote
+from .memory import Memory, recommend
 from .adapters import check_observations, observe, source_design
 from .intelligence import configured, rank, resolve, synthesize, terms
 import uuid
@@ -146,7 +147,7 @@ class Factory:
                 require(regular(path) == raw, "PLAN_DRIFT")
             else:
                 atomic(path, raw)
-            return {"status": "planned", "plan": token, "agent": args["design"]["agent"],
+            return {"status": "planned", "memory_route": recommend(plan["design"]["memory"]), "plan": token, "agent": args["design"]["agent"],
                     "levels": plan["levels"], "approval_steps": plan["gates"], "flow": flow(plan),
                     "memory": args["design"]["memory"], "bindings": args["design"]["tools"],
                     "next": "Review sources, scope and effects before factory_install."}
@@ -156,6 +157,10 @@ class Factory:
             return verify(ws, agent, token)[1]
         if action == "verify":
             return verify(ws, args["agent"])[1]
+        if action == "recall":
+            plan, report = verify(ws, args["agent"])
+            store = Memory(ws, report["plan"], plan["design"]["memory"])
+            return {"status": "recalled", "notes": store.recall(args["query"]), "policy": store.policy}
         if action == "start":
             plan, report = verify(ws, args["agent"])
             mapping = resolve(plan["design"], args["available"], args.get("inventory", []))
@@ -176,11 +181,9 @@ class Factory:
         require(args.get("expected", report["plan"]) == report["plan"], "PLAN_MISMATCH")
         design = plan["design"]
         mode = design["memory"]["mode"]
-        memory = ws.path(f".verbhelm/memory/{state['plan']}.json")
-        previous = []
-        if mode == "project" and memory.exists():
-            previous = loads(regular(memory).decode())
-            require(isinstance(previous, list) and all(isinstance(n, str) for n in previous), "INVALID_MEMORY")
+        memory = Memory(ws, state["plan"], design["memory"]) if mode == "project" else None
+        lookup = design["goal"] if design["memory"].get("kind") in ("vector", "semantic") else ""
+        previous = memory.recall(lookup) if memory else []
         steps = {s["id"]: s for s in design["steps"]}
         check_observations(ws, state, steps)
         complete = state["proof"]
@@ -232,8 +235,8 @@ class Factory:
         pending = ready()
         finished = len(complete) == len(steps)
         if finished and mode == "project" and state["notes"]:
-            previous = list(dict.fromkeys(previous + state["notes"]))[-12:]
-            atomic(memory, encode(previous))
+            memory.save(state["notes"])
+            previous = memory.recall(lookup)
         if finished:
             state["notes"] = []
         if action != "status":
@@ -264,6 +267,6 @@ class Factory:
     def forget(self, agent):
         validate(agent, ID)
         with self.ws.lock():
-            _, report = verify(self.ws, agent)
-            self.ws.path(f".verbhelm/memory/{report['plan']}.json").unlink(missing_ok=True)
+            plan, report = verify(self.ws, agent)
+            Memory(self.ws, report["plan"], plan["design"]["memory"]).clear()
             return {"status": "cleared", "agent": agent}

@@ -107,3 +107,32 @@ class Product(unittest.TestCase):
         for path in ("../private", "inputs/../README.md", "inputs/.env", "inputs/key.pem"):
             self.assertEqual(self.call("create", goal="read", agent="reader", source=path,
                                        available=[])["status"], "blocked")
+
+    def test_context_budget_ttl_and_scope(self):
+        from verbhelm.memory import Memory
+        import os
+        policy = dict(mode="project", kind="vector", ttl=60, limit=3, budget=64)
+        with self.factory.ws.lock():
+            store = Memory(self.factory.ws, "test", policy)
+            with patch("verbhelm.memory.time.time", return_value=1):
+                store.save(["Order count", "Travel", "x"*80])
+                self.assertEqual(store.recall("order")[0], "Order count")
+                self.assertLessEqual(sum(map(len, store.recall())), 64)
+                self.assertEqual(Memory(self.factory.ws, "other", policy).recall(), [])
+            self.assertEqual(store.recall(), [])
+            shared = dict(policy, kind="shared", group="review")
+            with self.assertRaisesRegex(ValueError, "SHARING"):
+                Memory(self.factory.ws, "a", shared)
+            with patch.dict(os.environ, VERBHELM_SHARED_GROUP="review"):
+                Memory(self.factory.ws, "a", shared).save(["Shared convention"])
+                self.assertEqual(Memory(self.factory.ws, "b", shared).recall(), ["Shared convention"])
+
+    def test_embedding_and_disabled_memory(self):
+        from verbhelm.intelligence import vectors
+        with patch("verbhelm.intelligence.configured", return_value=True), \
+                patch("verbhelm.intelligence.request", return_value={"data": [{"index":0,"embedding":[1, 2]}]}):
+            self.assertEqual(vectors(["x"]), [[1, 2]])
+            with self.assertRaisesRegex(ValueError, "EMBEDDING"):
+                vectors(["x", "y"])
+        self.install()
+        self.assertEqual(self.call("recall", agent=self.d["agent"], query="test")["reason"], "MEMORY_DISABLED")
