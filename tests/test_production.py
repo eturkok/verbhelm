@@ -136,3 +136,42 @@ class Product(unittest.TestCase):
                 vectors(["x", "y"])
         self.install()
         self.assertEqual(self.call("recall", agent=self.d["agent"], query="test")["reason"], "MEMORY_DISABLED")
+
+    def test_architecture_modes_and_profile(self):
+        from verbhelm.orchestrate import MODES
+        for mode in MODES:
+            self.d["team"] = mode
+            chosen = self.call("plan", **self.brief)["architecture"]
+            self.assertEqual(chosen["selected"], mode)
+            self.assertEqual(len(chosen["roles"]), 4)
+        plan = self.local()
+        self.call("install", plan=plan["plan"])
+        result = self.call("execute", agent=plan["agent"], engine="profile")
+        self.assertEqual(result["status"], "completed")
+        self.assertIn('"unit": 1', result["output"])
+        self.assertEqual(result["architecture"], "single")
+
+    def test_parallel_model_execution_and_bounded_handoffs(self):
+        import threading
+        rendezvous = threading.Barrier(2, timeout=5)
+        (self.root / "CHANGELOG.md").write_text("# 1.0\nAdd export.")
+        self.d["team"] = "parallel"
+        self.install()
+
+        def respond(role, prompt, payload, limit):
+            step = payload["step"]["id"]
+            if step == "compose":
+                self.assertEqual(set(payload["parents"]), {"changes", "risks"})
+                return {"evidence": "Release summary"}, 30
+            self.assertEqual(set(payload["parents"]), {"select"})
+            rendezvous.wait()
+            return {"evidence": {"step": step}}, 30
+
+        with patch("verbhelm.orchestrate.configured", return_value=True), \
+                patch("verbhelm.orchestrate.generate", side_effect=respond):
+            result = self.call("execute", agent=self.d["agent"], engine="model", available=["read_file"])
+            self.assertEqual(result["status"], "completed", result)
+            self.assertEqual(len(result["trace"]), 4)
+            low = self.call("execute", agent=self.d["agent"], engine="model",
+                            available=["read_file"], max_tokens=75)
+            self.assertEqual(low["reason"], "TOKEN_BUDGET")

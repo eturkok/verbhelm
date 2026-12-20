@@ -108,6 +108,13 @@ Submit the actual sha256 field as part of the JSON evidence. Respect the returne
 If observation fails, stop. The agent-scoped stdio tools in mcp.json expose the same reads.
 
 ## Workflow""")
+    if "team" in d or generated(d):
+        from .orchestrate import architecture
+        team = architecture(plan)
+        files["roles.json"] = encode(team)
+        skill += ("\n## Roles\n\nUse roles.json for the " + team["selected"] +
+                  " workflow. Isolate independent branches and give each role only its required evidence. "
+                  "Do not dispatch a gated task before approval.\n")
     files["SKILL.md"] = skill.encode()
     files["manifest.json"] = encode({"plan": ref, "files": {k: digest(v) for k, v in files.items()}})
     return files

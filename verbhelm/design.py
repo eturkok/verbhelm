@@ -47,7 +47,8 @@ STEP = obj(("fields", "contains", "source", "operation"), source=text(180),
            id=ID, title=text(72), after=array(ID), skill=ID, tools=array(TOOL),
            action=text(1200), check=text(700), evidence=choice("text", "json", "file", "https"),
            fallback=text(700))
-DESIGN = obj(agent=ID, goal=text(1600), trigger=text(), inputs=text(), deliverable=text(),
+DESIGN = obj(("team", "max_workers"), team=choice("auto", "single", "supervisor-worker", "planner-executor",
+             "researcher-critic", "parallel", "hierarchical"), max_workers=number(1, 8), agent=ID, goal=text(1600), trigger=text(), inputs=text(), deliverable=text(),
              research=array(FINDING, 3, 18), skills=array(METHOD, 1), tools=array(BINDING, 0, 24),
              memory=obj(("kind", "limit", "ttl", "budget", "group"), mode=choice("none", "run", "project"),
                         kind=choice("episodic", "semantic", "procedural", "vector", "shared"),
@@ -81,6 +82,11 @@ ACTIONS = {
     "start": (obj(("inventory","expected"), expected=HASH, agent=ID, available=AVAILABLE, inventory=array(SPEC, 0, 100)), "Start an installed agent with the current callable tool names. "
               "Input stays in the host. Follow the ready steps and respect gates.",
               "Kurulu ajanı erişilebilir araç adlarıyla başlat. Veriler kullanıcı aracında kalır."),
+    "execute": (obj(("max_tokens","available","inventory"), agent=ID, engine=choice("profile","model"),
+                    available=AVAILABLE, inventory=array(SPEC,0,100), max_tokens=number(64,65536)),
+                "Run the verified graph. Profile returns only observed source metrics. Model uses configured "
+                "workers. Host-only tools and approval gates produce a handoff.",
+                "Doğrulanmış grafiği dosya profili veya yapılandırılmış model ile çalıştır."),
     "recall": (obj(agent=ID, query=text(1000)), "Retrieve bounded notes relevant to the task.",
                "Görevle ilgili izinli bellek kayıtlarını getir."),
     "status": (obj(run=RUN), "Resume a run and inspect permitted steps, proof receipts and memory.",
@@ -185,5 +191,7 @@ def compile_plan(workspace, design, available, inventory=None):
         done.update(ready)
     require(len(nodes - parents) == 1, "SINGLE_DELIVERABLE_REQUIRED")
     result = {"format": "verbhelm.agent/v1", "design": design, "pins": pins, "levels": levels, "gates": gates}
+    from .orchestrate import architecture
+    architecture(result)
     require(len(encode(result)) <= 128000, "PLAN_TOO_LARGE")
     return result

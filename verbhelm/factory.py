@@ -5,6 +5,7 @@ import re
 import urllib.request
 from urllib.parse import quote
 from .memory import Memory, recommend
+from .orchestrate import architecture, execute
 from .adapters import check_observations, observe, source_design
 from .intelligence import configured, rank, resolve, synthesize, terms
 import uuid
@@ -96,6 +97,8 @@ class Factory:
         try:
             require(name.startswith("factory_") and action in ACTIONS, "UNKNOWN_ACTION")
             validate(args, ACTIONS[action][0])
+            if action == "execute":
+                return execute(self, args)
             if action == "create":
                 search = {k: v for k, v in args.items() if k in ("search", "goal", "inventory")}
                 research = self.call("factory_discover", search)
@@ -147,7 +150,7 @@ class Factory:
                 require(regular(path) == raw, "PLAN_DRIFT")
             else:
                 atomic(path, raw)
-            return {"status": "planned", "memory_route": recommend(plan["design"]["memory"]), "plan": token, "agent": args["design"]["agent"],
+            return {"status": "planned", "architecture": architecture(plan), "memory_route": recommend(plan["design"]["memory"]), "plan": token, "agent": args["design"]["agent"],
                     "levels": plan["levels"], "approval_steps": plan["gates"], "flow": flow(plan),
                     "memory": args["design"]["memory"], "bindings": args["design"]["tools"],
                     "next": "Review sources, scope and effects before factory_install."}
@@ -242,7 +245,7 @@ class Factory:
         if action != "status":
             atomic(path, encode(state))
         methods = {m["id"]: m for m in design["skills"]}
-        open_steps = [dict(steps[k], method=methods[steps[k]["skill"]]) for k in pending if not gated(k)]
+        open_steps = [dict(steps[k], role=architecture(plan)["roles"][k], method=methods[steps[k]["skill"]]) for k in pending if not gated(k)]
         waiting = [{"step": k, "action": steps[k]["action"], "tools": steps[k]["tools"],
                     "approval": f"verbhelm approve {run} {k} --host {ws.host}"} for k in pending if gated(k)]
         return {"status": "completed" if finished else ("ready" if open_steps else "awaiting_approval"),
