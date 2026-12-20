@@ -31,7 +31,7 @@ def run(command, directory):
         send("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
                             "clientInfo": {"name": "example", "version": "1"}})
         send("notifications/initialized", {}, True)
-        assert len(send("tools/list", {})["tools"]) == 7
+        assert "factory_create" in {t["name"] for t in send("tools/list", {})["tools"]}
         brief = json.loads(Path(__file__).with_name("factory.json").read_text(encoding="utf-8"))
         call("discover", goal=brief["design"]["goal"])
         plan = call("plan", **brief)
@@ -42,7 +42,8 @@ def run(command, directory):
         assert [s["id"] for s in state["ready"]] == ["select"]
         source = directory / "CHANGELOG.md"
         source.write_text("# 2.1\n- Added CSV export.\n- Removed XML export.\n# 2.0\n- Unrelated.\n", encoding="utf-8")
-        lines = source.read_text(encoding="utf-8").splitlines()
+        observed = call("invoke", run=state["run"], step="select")
+        lines = observed["result"]["text"].splitlines()
         assert lines.count("# 2.1") == 1
         section = lines[1:next(i for i, line in enumerate(lines) if i and line.startswith("# "))]
         facts = {f"CHANGELOG.md:{i}": line[2:] for i, line in enumerate(section, 2)}
@@ -55,7 +56,7 @@ def run(command, directory):
             return call("advance", run=run_id, step=step, used=used, passed=True,
                         evidence=value if isinstance(value, str) else json.dumps(value), **kwargs)
 
-        submit("select", {"version": "2.1", "lines": list(facts)}, ["read_file"], note="2.1")
+        submit("select", {"version": "2.1", "lines": list(facts), "sha256": observed["sha256"]}, ["read_file"], note="2.1")
         assert len(call("status", run=run_id)["ready"]) == 2
         submit("changes", facts, [])
         submit("risks", risks, [])

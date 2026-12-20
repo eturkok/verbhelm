@@ -11,7 +11,7 @@
 Python 3.11 veya üstünü kullan. Komutun kodlama aracının çalıştığı ortamda erişilebilir olduğundan emin ol. Güvendiğin projenin ana dizininde çalıştır.
 
 ```sh
-python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v0.4.0/verbhelm-0.4.0-py3-none-any.whl
+python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-1.0.0-py3-none-any.whl
 verbhelm --lang tr connect --host codex
 ```
 
@@ -31,6 +31,19 @@ flowchart TD
 
 Antigravity proje becerisini komut satırı üzerinden kullanabilir. MCP için `.verbhelm/antigravity/mcp_config.json` içindeki sunucu kaydını istemciye aktar. Diğer istemciler için `.verbhelm/generic/mcp.json` örneğini kullan. Verbhelm genel ayarları değiştirmez.
 
+## 1.0 sürümünde tek komutla ajan üretimi
+
+Aşağıdaki örneği boş bir proje dizininde çalıştır. CSV okuma, kanıt toplama ve kontroller için model veya ağ bağlantısı gerekmez.
+
+```sh
+mkdir -p inputs
+printf 'item,cost,stock\nA,11,2\nB,,5\nC,14,\n' > inputs/verbhelm-example.csv
+echo '{"agent":"inventory-quality","goal":"Sütunlara göre eksik değerleri say","source":"inputs/verbhelm-example.csv","available":[]}' | verbhelm factory build
+echo '{"agent":"inventory-quality","engine":"profile"}' | verbhelm factory execute
+```
+
+Çıktıda maliyet ve stok sütunlarında birer eksik değer görünür. Yalnızca asistanın beyanına dayanan işler `needs_review` sonucunu verir. Yeni sürüm altı çalışma düzeni, beş bellek altyapısı, anlamsal arama, model değerlendirmesi, hata düzeltme, performans ölçümü ve sürüm geri alma sunar. [İşletim kılavuzu](RUNBOOK.md) · [Veri kalitesi ajanı](https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-inventory-quality-1.0.0.zip)
+
 ## Ajanın çalışma biçimi
 
 - Bağlı kodlama aracı isteği yorumlar, kaynakları araştırır ve o anda çağırabildiği araçları bildirir. Verbhelm yerel becerileri ve MCP yapılandırmasındaki sunucu adlarını tarar. Dış arama açıkken anahtar kelimeyi yalnızca MCP dizinine gönderir. Beceri adlarını açık GitHub dizinlerinden alıp yerelde eşleştirir.
@@ -46,4 +59,4 @@ Kaynak kodun ana klasöründe aşağıdaki komut, örnek sürüm kaydını okur,
 python3 examples/factory_client.py --export release-brief.zip
 ```
 
-[Hazır örnek ajan](https://github.com/eturkok/verbhelm/releases/download/v0.4.0/verbhelm-release-brief-0.4.0.zip) · [Sürüm dosyaları](https://github.com/eturkok/verbhelm/releases/latest) · [Teknik ayrıntılar](FACTORY.md)
+[Hazır örnek ajan](https://github.com/eturkok/verbhelm/releases/download/v1.0.0/verbhelm-release-brief-1.0.0.zip) · [Sürüm dosyaları](https://github.com/eturkok/verbhelm/releases/latest) · [Teknik ayrıntılar](FACTORY.md)

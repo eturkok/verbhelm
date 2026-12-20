@@ -1,7 +1,7 @@
-include LICENSE NOTICE README.md README.tr.md FACTORY.md BRAND.md OPERATIONS.md CHANGELOG.md PORTABILITY.md
+include LICENSE NOTICE README.md README.tr.md FACTORY.md RUNBOOK.md BRAND.md OPERATIONS.md CHANGELOG.md PORTABILITY.md
 include Dockerfile Dockerfile.dockerignore init-db.sh compose.yml
 recursive-include verbhelm *.py *.json *.css *.js *.mjs *.html *.png LICENSE NOTICE
 recursive-include tests *.py
 recursive-include evaluation *.py *.jsonl
-recursive-include examples *.py *.json
+recursive-include examples *.py *.json *.mjs
 global-exclude *.py[cod] .DS_Store

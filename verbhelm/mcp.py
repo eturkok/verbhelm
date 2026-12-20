@@ -128,6 +128,8 @@ class Session:
                     and isinstance(params.get("clientInfo"), dict)
                     and isinstance(params.get("capabilities"), dict)):
                 return error(-32602, "Invalid initialization")
+            if hasattr(self.service, "sample_client") and "sampling" in params["capabilities"]:
+                self.service.sample = self.service.sample_client
             self.phase = "starting"
             version = params["protocolVersion"]
             return {"result": {"protocolVersion": version if version in LEGACY else LEGACY[0],
@@ -148,12 +150,43 @@ class Session:
         result = self.service.call(name, args)
         return {"result": {**extra, "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}],
                            "structuredContent": result,
-                           "isError": result["status"] in ("blocked", "retryable")}}
+                           "isError": result["status"] in ("blocked", "retryable", "failed")}}
 
 
 def serve(service):
     session = Session(service)
     stream = sys.stdin.buffer
+
+    def sample(prompt, context):
+        import uuid
+        ident = "sample-" + uuid.uuid4().hex
+        print(json.dumps({"jsonrpc": "2.0", "id": ident, "method": "sampling/createMessage",
+                          "params": {"messages": [{"role": "user", "content": {"type": "text",
+                                     "text": json.dumps(context, ensure_ascii=False)}}],
+                                     "systemPrompt": prompt, "includeContext": "none", "maxTokens": 4096}}),
+              flush=True)
+        for _ in range(32):
+            line = stream.readline(262145)
+            if not line or len(line) > 262144:
+                break
+            reply = loads(line.decode())
+            if not isinstance(reply, dict):
+                break
+            if reply.get("method") == "ping":
+                print(json.dumps(session.handle(reply)), flush=True)
+                continue
+            if reply.get("id") == ident and "method" not in reply:
+                try:
+                    return loads(reply["result"]["content"]["text"])
+                except (TypeError, KeyError):
+                    break
+            if "id" in reply:
+                print(json.dumps({"jsonrpc": "2.0", "id": reply["id"],
+                                  **error(-32000, "Sampling in progress")}), flush=True)
+        raise ValueError("SAMPLING_DENIED")
+
+    if hasattr(service, "tools"):
+        service.sample_client = sample
     limit = 262144 if hasattr(service, "tools") else 65536
     while True:
         line = stream.readline(limit + 1)

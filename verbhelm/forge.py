@@ -98,6 +98,25 @@ Use short sanitized notes only within the memory policy. Return the final delive
         checks.append({k: step[k] for k in ("id", "check", "evidence", "fallback", "fields", "contains")
                        if k in step})
     files["acceptance.json"] = encode(checks)
+    from .adapters import generated, manifests
+    if generated(d):
+        files["mcp.json"] = encode(manifests(plan))
+        skill = skill.replace("## Workflow", """## Observed tools
+
+For each ready step with a source, call factory_invoke with run and step first.
+Submit the actual sha256 field as part of the JSON evidence. Respect the returned bindings.
+If observation fails, stop. The agent-scoped stdio tools in mcp.json expose the same reads.
+
+## Workflow""")
+    if "team" in d or generated(d):
+        from .quality import cases
+        files["golden.json"] = encode(cases(plan))
+        from .orchestrate import architecture
+        team = architecture(plan)
+        files["roles.json"] = encode(team)
+        skill += ("\n## Roles\n\nUse roles.json for the " + team["selected"] +
+                  " workflow. Isolate independent branches and give each role only its required evidence. "
+                  "Do not dispatch a gated task before approval.\n")
     files["SKILL.md"] = skill.encode()
     files["manifest.json"] = encode({"plan": ref, "files": {k: digest(v) for k, v in files.items()}})
     return files
@@ -164,6 +183,9 @@ def verify(ws, agent, install=None):
     else:
         plan = read_plan(ws, folder + "/plan.json")
     require(plan["design"]["agent"] == agent, "AGENT_MISMATCH")
+    if install:
+        from .quality import cases, exercise
+        require(all(c["passed"] for c in exercise(plan, cases(plan))), "GENERATED_CHECKS_FAILED")
     files = render(plan)
     payload = archive(agent, files)
     ref = digest(encode(plan))

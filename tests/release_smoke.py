@@ -65,7 +65,7 @@ def verify(folder, version):
         names = [Path(item).relative_to("verbhelm-" + version).as_posix() for item in source.getnames()]
         assert {"LICENSE", "NOTICE", "README.tr.md", "evaluation/development.jsonl",
                 "examples/resolve.json", "tests/test_product.py", "examples/factory.json",
-                "examples/factory_client.py", "tests/test_factory.py", "FACTORY.md"}.issubset(names)
+                "examples/factory_client.py", "examples/agent.mjs", "evaluation/benchmark.py", "tests/test_factory.py", "FACTORY.md"}.issubset(names)
         assert not any(".verbhelm/" in n or ".env" in n or n.endswith(".sqlite") for n in names)
     # A data-only distribution for runtimes that want no executable sources.
     portable = folder / f"verbhelm-contracts-{version}.zip"
@@ -90,8 +90,16 @@ def verify(folder, version):
         assert z.testzip() is None
         assert z.read("release-brief/FLOW.md").decode().endswith(report["flow"] + "\n")
         assert json.loads(z.read("release-brief/plan.json"))["format"] == "verbhelm.agent/v1"
+    profile = folder / f"verbhelm-inventory-quality-{version}.zip"
+    js = json.loads(subprocess.check_output(["node", "examples/agent.mjs", str(profile)], timeout=45))
+    assert js["tests"] >= 10 and js["tools"] >= 17
+    assert hashlib.sha256(profile.read_bytes()).hexdigest() == js["package"]
+    with zipfile.ZipFile(profile) as z:
+        assert z.testzip() is None
+        assert {"inventory-quality/" + f for f in ("golden.json", "mcp.json", "roles.json",
+               "manifest.json", "SKILL.md", "FLOW.md")}.issubset(z.namelist())
     artifacts = sorted(p for p in folder.iterdir() if p.name != "SHA256SUMS")
-    assert len(artifacts) == 7
+    assert len(artifacts) == 8
     sums = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in artifacts)
     (folder / "SHA256SUMS").write_text(sums, encoding="ascii")
     print(sums)
