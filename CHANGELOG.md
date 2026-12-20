@@ -21,6 +21,8 @@ verbhelm connect --host codex
 
 Reload your assistant and ask it to use Verbhelm to build an agent. Substitute `claude`, `copilot`, `vscode`, `antigravity` or `generic` for the host.
 
+An opt-in compact planner supports small models on tool-free tasks. In a local smoke test, the generated agent passed the structural suite but the model copied the source instead of producing the requested bullet list. The run remained in `needs_review`. Validate model quality separately for your workloads.
+
 ## Upgrade and evidence
 
 Existing unmodified 0.4 bootstrap skills can be upgraded by rerunning the original connection command. Finish active runs first. Back up your project and local state. Version 1.0 requires a real observation for source-bound steps. Workflows supported only by host declarations return `needs_review`. Rebuild older designs with a source adapter to obtain a verified source receipt. A passing contract suite is not evidence of model accuracy in a new domain.

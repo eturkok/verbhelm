@@ -128,6 +128,8 @@ def execute(factory, args):
             context = {"goal": design["goal"], "step": step, "memory": run["memory"],
                        "parents": {p: outputs[p] for p in step["after"]},
                        "sources": {p: v["result"] for p, v in observations.items() if p in dependencies[k]}}
+            if "input" in args:
+                context["input"] = args["input"]
             require(len(encode(context)) <= 65536, "CONTEXT_LIMIT")
             from .design import ACTIONS, validate
             from .factory import evidence_hash

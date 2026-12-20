@@ -199,6 +199,8 @@ def synthesize(factory, args, research):
               "matching schema. Preserve the goal. Decompose capabilities, compare at least two approaches, "
               "cite concrete decisions, prefer minimal read access and concrete evidence. Use only supplied "
               "tools or supported built-in adapters. No persistent notes unless requested. Never include secrets.")
+    if configured("PLANNER") and os.getenv("VERBHELM_PLANNER_COMPACT") == "1":
+        return {"status": "designed", "strategy": "compact", "design": compact_design(args)}
     sampler = getattr(factory, "sample", None)
     if not configured("PLANNER") and not sampler:
         return {"status": "needs_design", "instructions": prompt, "context": context,
@@ -216,3 +218,40 @@ def synthesize(factory, args, research):
             if attempt == 2 or str(e).startswith(("MODEL_REQUEST_FAILED", "SAMPLING_DENIED")):
                 raise
             context["revision"] = str(e)[:180]
+
+def compact_design(args):
+    """Small models supply domain methods. The compiler supplies graph syntax and zero privileges."""
+    from .design import validate, obj, text
+    from .workspace import digest
+    require(not args["available"], "COMPACT_REQUIRES_TOOL_FREE_TASK")
+    fields = ("inputs", "deliverable", "prepare", "produce", "review", "check", "fallback")
+    schema = obj(**{key: text(600) for key in fields})
+    instruction = ("Design a tool-free agent for the supplied task. Return a JSON object only. "
+                   "Describe inputs and deliverable, then concise distinct instructions for prepare, "
+                   "produce and review. Define a specific acceptance check and a recovery action. "
+                   "Do not invent external data or permissions.")
+    result = request("PLANNER", {"temperature": 0, "max_tokens": 1024,
+        "response_format": {"type": "json_schema", "json_schema": {"name": "brief", "strict": True,
+                                                                    "schema": schema}},
+        "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": args["goal"]}]})
+    try:
+        brief = loads(result["choices"][0]["message"]["content"])
+        validate(brief, schema)
+    except (TypeError, KeyError, ValueError, IndexError):
+        raise ValueError("INVALID_COMPACT_DESIGN") from None
+    names = ["prepare", "produce", "review"]
+    agent = args.get("agent", "task-" + digest(args["goal"].encode())[:10])
+    research = [{"area": "skills", "source": "Model-generated task methods",
+                 "decision": "Isolate preparation, generation and final review for " + brief["deliverable"][:300]},
+                {"area": "tools", "source": "Declared empty host inventory",
+                 "decision": "Require all material from the user. No network, shell or tool permission."},
+                {"area": "memory", "source": "Operator-selected tool-free mode",
+                 "decision": "Keep only in-run context and receipts. Do not retain raw user input."}]
+    return {"agent": agent, "goal": args["goal"], "trigger": "Use for " + " ".join(args["goal"].split())[:400],
+            "inputs": brief["inputs"], "deliverable": brief["deliverable"], "research": research,
+            "skills": [{"id": name, "instructions": brief[name]} for name in names],
+            "memory": {"mode": "none", "policy": "No notes."}, "tools": [], "team": "researcher-critic",
+            "steps": [{"id": name, "title": name.title(), "after": names[max(0, i-1):i],
+                       "skill": name, "tools": [], "action": brief[name], "evidence": "text",
+                       "check": brief["check"] if name == "review" else "Preserve supplied facts and constraints.",
+                       "fallback": brief["fallback"]} for i, name in enumerate(names)]}

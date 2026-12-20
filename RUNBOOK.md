@@ -40,6 +40,10 @@ echo '{"agent":"inventory-quality","engine":"model","judge":true,"repairs":2,"ma
 
 A judge must return boolean `pass`, integer `score` and a short `reason`. A positive verdict below 80, malformed output or missing judge does not pass. Two additional attempts are the maximum. Repairs can correct an answer or add verified source references. They cannot edit the source or enlarge privileges. Review the returned attempt records. A model judge can be wrong. Keep independent business benchmarks and human review for consequential use.
 
+Pass task-specific text in the optional `input` field of `factory_execute`. The model engine receives that text for the current run. It is omitted from receipts and metrics. An external endpoint can still retain requests under its own policy.
+
+For smaller models that cannot reliably emit a complete design, set `VERBHELM_PLANNER_COMPACT=1` with a planner supporting JSON Schema. This explicit mode accepts only an empty tool inventory. The model supplies domain methods, input, output and acceptance instructions. The compiler constructs a prepare, produce and review graph with no permissions. A generated tool-free agent can return a draft, but remains in `needs_review` without independently observed evidence.
+
 Map a binding to its capability ID, argument names, effect, provider and scope. Provide `inventory` beside `available` in build, plan, start and execute. The schema is in `verbhelm factory schema`. Known read-only file aliases have a small built-in mapping. A specific provider, scope and declared argument set must match an inventory entry. An ambiguous alias stops the run. Compare input types and tool semantics in the actual host before accepting a mapping. The host remains responsible for executing external tools. A missing capability is a handoff, never a silent install.
 
 ## Memory and context

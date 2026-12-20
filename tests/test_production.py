@@ -317,3 +317,26 @@ class Product(unittest.TestCase):
                 transform(kind, value)
         result = transform("headings", "# 版本\n摘要\n## 変更")
         self.assertEqual([h["line"] for h in result["headings"]], [1, 3])
+
+    def test_compact_planning_runtime_input_and_privacy(self):
+        import os
+        answer = {field: "Draft " + field for field in
+                  ("inputs", "deliverable", "prepare", "produce", "review", "check", "fallback")}
+        response = {"choices": [{"message": {"content": json.dumps(answer)}}]}
+        with patch.dict(os.environ, VERBHELM_PLANNER_COMPACT="1", VERBHELM_PLANNER_URL="http://localhost/model"), \
+                patch("verbhelm.intelligence.request", return_value=response):
+            args = {"agent": "draft", "goal": "Summarize the supplied material", "available": []}
+            built = self.call("build", **args)
+            self.assertEqual(built["tests"]["total"], 9)
+            self.assertEqual(self.call("build", **dict(args, available=["shell"]))["reason"],
+                             "COMPACT_REQUIRES_TOOL_FREE_TASK")
+        value = "ephemeral example sentence 101010"
+        with patch("verbhelm.orchestrate.configured", return_value=True), \
+                patch("verbhelm.orchestrate.generate", return_value=({"evidence":"draft"}, 20)) as model:
+            result = self.call("execute", agent="draft", engine="model", input=value)
+            self.assertEqual(result["status"], "needs_review")
+            self.assertEqual(model.call_count, 3)
+            self.assertEqual(model.call_args.args[2]["input"], value)
+        for file in self.root.rglob("*"):
+            if file.is_file():
+                self.assertNotIn(value.encode(), file.read_bytes())
