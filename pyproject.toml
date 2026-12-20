@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "verbhelm"
 dynamic = ["version"]
-description = "Compile and review portable, tested agent harnesses for read-only workflows"
+description = "Build and verify project agents inside coding assistants with MCP and portable skills"
 requires-python = ">=3.9"
 readme = "README.md"
 license = "Apache-2.0"

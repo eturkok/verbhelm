@@ -1,100 +1,49 @@
-<p align="center">
-  <img src="verbhelm/verbhelm.png" width="128" height="128" alt="Verbhelm">
-</p>
-<h1 align="center">Verbhelm</h1>
-<p align="center"><strong>İşi tarif et. Hangi kararların değiştiğini gör. Aynı kuralı farklı dillerde çalıştır.</strong></p>
-<p align="center"><a href="README.md">English</a> · <a href="OPERATIONS.md">İşletim kılavuzu (EN)</a> · <a href="BRAND.md">Logo</a></p>
+# Verbhelm
 
-[![Verbhelm CI](https://github.com/eturkok/verbhelm/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/eturkok/verbhelm/actions/workflows/test.yml) [![License](https://img.shields.io/badge/license-Apache_2.0-1745be)](LICENSE) [![Release](https://img.shields.io/github/v/release/eturkok/verbhelm?color=08795d)](https://github.com/eturkok/verbhelm/releases/latest) &nbsp; **0.3.0** · JSON · Python · Node.js · Pilot sürüm
+<img src="verbhelm/verbhelm.png" width="96" height="96" alt="Verbhelm">
 
-Verbhelm, bir ajanın hangi aracı çağırabileceğini, hangi kanıtları toplaması gerektiğini ve ne zaman duracağını tanımlayan taşınabilir bir JSON sözleşmesi üretir. Kurallar onaylı bir sürümle bire bir eşleşirse paket yeniden kullanılır. Yeni bir katalog kuralı, başka bir kullanıcı onaylayana kadar taslak olarak kalır.
+[English](README.md) · [Teknik kılavuz](FACTORY.md) · [Örnek tasarım](examples/factory.json) · [Apache 2.0](LICENSE)
 
-## Dilden bağımsız kullanım
+**İşi kodlama aracında tarif et. Verbhelm, tekrar kullanabileceğin bir ajanı projenin içine kursun.** Ajanın talimatlarını, becerilerini, araç izinlerini, bellek kurallarını ve kabul kontrollerini aynı pakette toplar. Çalışma akışını Mermaid diyagramıyla gösterir. Ayrı bir arayüz, veritabanı veya model anahtarı gerekmez.
 
-HTTP veya MCP üzerinden aşağıdaki JSON ile kural seçebilirsin. Herhangi bir dilde görev cümlesi yazmak zorunlu değildir.
+## Kurulum
 
-```json
-{"intent":"catalog.search","constraints":{"read_only":true,"max_age_h":12,"max_items":3}}
-```
-
-[Çalıştırılabilir kod içermeyen paketi indir](https://github.com/eturkok/verbhelm/releases/download/v0.3.0/verbhelm-contracts-0.3.0.zip). 13 yapılandırmanın sözleşmeleri, örnek verileri ve toplam 241 uyumluluk testi bulunur. [Uygulama kılavuzu](PORTABILITY.md)
-
-Stüdyo’da **JSON → Sözleşmeyi indir** ile tek bir kuralı alabilirsin. Çalıştırılabilir ZIP’lerde Python 3.9+ veya Node.js 20+ kullanabilirsin. Node.js ile `node runner.mjs --verify` testleri çalıştırır. Her iki çalıştırıcı da `--input -` seçeneğiyle standart girdiden JSON okur.
-
-Görev açıklaması her dilde yazılabilir. Kural ve izinler yapılandırılmış alanlardan gelir. Yerel metin kalıpları İngilizce ve Türkçedir. Serbest metin yorumlama bağlı modelin dil desteğine göre çalışır. `tr-TR` Türkçe görünümü açar. Çevrilmemiş dillerde İngilizce kullanılır.
-
-## Kurulumsuz dene
-
-**[Stüdyo’yu indir](https://github.com/eturkok/verbhelm/releases/download/v0.3.0/Verbhelm-Studio-0.3.0.html)** · [Python paketi, kaynak ve ZIP dosyaları](https://github.com/eturkok/verbhelm/releases/tag/v0.3.0) · [Konteyner imajı](https://github.com/eturkok/verbhelm/pkgs/container/verbhelm)
-
-Stüdyo’yu kaynaktan oluşturmak için aşağıdaki komutları çalıştır.
+Python 3.11 veya üstünü kullan. Komutun kodlama aracının çalıştığı ortamda erişilebilir olduğundan emin ol. Güvendiğin projenin ana dizininde çalıştır.
 
 ```sh
-git clone https://github.com/eturkok/verbhelm.git
-cd verbhelm
-python3 -m verbhelm demo
-python3 -m verbhelm studio -o studio.html
+python3 -m pip install https://github.com/eturkok/verbhelm/releases/download/v0.4.0/verbhelm-0.4.0-py3-none-any.whl
+verbhelm --lang tr connect --host codex
 ```
 
-**studio.html** dosyasını tarayıcıda aç ve **TR** seçeneğine bas. İngilizce varsayılan dildir. Doğrudan Türkçe açılan bir sürüm için `python3 -m verbhelm --lang tr studio -o studio-tr.html` komutunu kullan.
+`codex` yerine Claude Code için `claude`, GitHub Copilot CLI için `copilot`, VS Code içindeki Copilot için `vscode`, Antigravity için `antigravity`, diğer araçlar için `generic` kullan. Kurulumu önceden incelemek için `--preview` ekle. Açık MCP ve beceri dizinlerinde arama yapmak istiyorsan ilk kuruluma `--registry` ekle. Varsayılan dil İngilizce. Kullanıcı talebi ve üretilen içerik başka dillerde olabilir.
 
-**İşi tarif et** ekranında “Son 12 saatte doğrulanmış en fazla 3 tabloyu katalogdan kaynaklarıyla öner.” cümlesini dene. Süreyi 24 saate çıkardığında `channel_sales` yeniden listeye girer. Satıra tıklayarak gerekçeyi inceleyebilirsin.
+Projeyi yeniden açıp güven izinlerini incele. Sohbette `verbhelm` becerisini seç veya aşağıdaki gibi bir istek yaz.
 
-| Kanal bazında satış | Son doğrulama | 24 saat | 12 saat |
-| --- | ---: | --- | --- |
-| `sales_summary` | 3 saat | Dahil | Dahil |
-| `channel_sales` | 18 saat | Dahil | Eski |
-| `credit_daily` | 30 saat | Eski | Eski |
-| `no_source` | 6 saat | Kaynaksız | Kaynaksız |
+> Verbhelm ile sürüm değişikliklerini inceleyen bir ajan oluştur. Geçiş risklerini tespit et. Her maddeye dosya ve satır numarası ekle. Yalnızca bu çalışmada not tut. Taslağı yayımlama. Akışı çiz.
 
-Çevrimdışı dosya, sentetik verilerle önceden hesaplanmış 12 katalog ayarı ve bir iade paketi içerir. **Kontroller** bölümünde katalog için 19, iade için 13 kabul testi ve her paket için dört kasıtlı hatanın sonuçları bulunur. **Paketi indir** düğmesi Python kodunu, izinleri, şemaları, testleri ve kanıtları içeren ZIP dosyasını verir.
+```mermaid
+flowchart TD
+    A["İstenen sürümü bul"] --> B["Değişiklikleri kaynaklarıyla çıkar"]
+    A --> C["Geçiş risklerini incele"]
+    B --> D["Kontrol edilmiş taslağı sun"]
+    C --> D
+```
 
-**İadeler** ekranında işlem tarihine uygun, doğrulanmış tek prosedür varsa yanıt taslağı oluşur. Çelişki ve hassas talepler uzman incelemesine yönlendirilir. Eksik bilgiler sorulur. Mesaj gönderimi, para transferi ve SQL çalıştırma kapalıdır.
+Antigravity proje becerisini komut satırı üzerinden kullanabilir. MCP için `.verbhelm/antigravity/mcp_config.json` içindeki sunucu kaydını istemciye aktar. Diğer istemciler için `.verbhelm/generic/mcp.json` örneğini kullan. Verbhelm genel ayarları değiştirmez.
 
-## PostgreSQL ile Stüdyo
+## Ajanın çalışma biçimi
 
-Python 3.12 ve Docker Compose ile yerel pilotu başlat. İlk komut 24 saat geçerli iki gizli erişim belirtecini yalnızca bir kez gösterir. Bu değerleri paylaşma veya kaynak koduna ekleme.
+- Bağlı kodlama aracı isteği yorumlar, kaynakları araştırır ve o anda çağırabildiği araçları bildirir. Verbhelm yerel becerileri ve MCP yapılandırmasındaki sunucu adlarını tarar. Dış arama açıkken anahtar kelimeyi yalnızca MCP dizinine gönderir. Beceri adlarını açık GitHub dizinlerinden alıp yerelde eşleştirir.
+- Tasarım, her adım için beklenen kanıtı ve kontrol başarısız olursa ne yapılacağını içerir. Eksik araç, tanımsız bağımlılık veya döngü varsa kurulum durur.
+- Üretilen beceri klasörüne `SKILL.md`, yöntemler, araştırma kayıtları, araç izinleri, bellek politikası, kontroller ve `FLOW.md` yazılır. Taşınabilir ZIP paketi `.verbhelm/packages` altında oluşur.
+- Çalışma kesilirse `factory_status` ile devam edilir. Yazma ve dış işlem adımları onay bekler. Araç çağrılarını kodlama aracı yürütür. Verbhelm, kendisine sunulan kanıtı ve adım sırasını kontrol eder. Anlamsal doğruluk ve ortam izinleri kodlama aracının sorumluluğundadır.
+
+## Model olmadan deneme
+
+Kaynak kodun ana klasöründe aşağıdaki komut, örnek sürüm kaydını okur, dört adımı çalıştırır ve doğrulanan ajanı paketler.
 
 ```sh
-python3 -m verbhelm.bootstrap
-docker compose --env-file .verbhelm/compose.env up -d --build --wait
+python3 examples/factory_client.py --export release-brief.zip
 ```
 
-1. [Stüdyo’yu aç](http://127.0.0.1:8000), **TR** seç ve yazar belirteciyle bağlan. 36 saat ve 2 tablo seçerek taslağı kaydet.
-2. Oturumu kapat. İnceleyici belirteciyle bağlanarak **Paketler** altında kuralı ve dosya özetini incele. **Doğrula ve etkinleştir** paketi yeniden test eder.
-3. Kuralı açıp çalıştır. **Geçmiş** ekranından işlemleri izle. İkinci özel sürümü etkinleştirdikten sonra ilkine dönebilirsin.
-
-`docker compose --env-file .verbhelm/compose.env down` servisleri durdurur ve veritabanı diskini korur. Sonraki başlatmalar için üretilen ayar dosyasını sakla. Her kiracı için bir özel katalog kuralı etkin olabilir. Hazır kurallar kullanılabilir kalır.
-
-## CLI ve MCP
-
-```sh
-python3 -m verbhelm --lang tr demo
-python3 -m verbhelm --lang tr --demo resolve examples/resolve.tr.json
-python3 -m verbhelm --lang tr --demo run examples/run.tr.json
-python3 -m verbhelm --lang tr --demo run examples/refund-run.json
-python3 examples/mcp_client.py --lang tr
-python3 -m verbhelm --lang tr build examples/resolve.tr.json -o katalog.zip
-python3 -m zipfile -e katalog.zip katalog
-cd katalog
-python3 runner.py --lang tr
-python3 -m unittest discover -s tests -v
-```
-
-`python3 -m verbhelm --lang tr --demo mcp` komutu yerel stdio sunucusunu başlatır. `harness_resolve` kuralı eşler, eksik bilgide beş dakikalık soru açar. `harness_resume` ile yanıtlayabilir veya `harness_cancel` ile kapatabilirsin. `harness_run` onaylı paketi çalıştırır. `harness_status` iş sonucunu veya kuralın test kanıtlarını getirir. Yeni bir gözlem için yeni `request_key` kullan.
-
-## Doğrula
-
-Proje kök dizininde çalıştır.
-
-```sh
-python3 -m unittest discover -v
-python3 -m evaluation.check
-python3 examples/mcp_client.py
-```
-
-Geliştirme kümesinde 10 katalog ve 10 iade görevi bulunur. Haricî gizli küme yalnızca veri ayrımı için kontrol edilir. Üretim başarısı ölçülmedi. Varsayılan katalog ve iade prosedürleri sentetiktir. Sunucuda gerçek katalog için salt okunur bir veri dosyası tanımlanabilir. İsteğe bağlı model yalnızca incelemeye sunulacak kural önerir.
-
-## Lisans
-
-Verbhelm [Apache 2.0](LICENSE) lisansıyla dağıtılır. [Bildirimler](NOTICE) · [Sürüm notları](CHANGELOG.md)
+[Hazır örnek ajan](https://github.com/eturkok/verbhelm/releases/download/v0.4.0/verbhelm-release-brief-0.4.0.zip) · [Sürüm dosyaları](https://github.com/eturkok/verbhelm/releases/latest) · [Teknik ayrıntılar](FACTORY.md)
